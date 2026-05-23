@@ -129,8 +129,16 @@ class AnnotationEditorActivity : ComponentActivity() {
             onShare = { shareImage(bitmap) },
             onRecrop = { recropImage(bitmap) },
             onDismissEditorHint = { markEditorHintSeen() },
-            onCanvasSizeChanged = { editorCanvasSize = it }
+            onCanvasSizeChanged = { handleCanvasSizeChanged(it) }
         )
+    }
+
+    private fun handleCanvasSizeChanged(size: Size) {
+        val previousSize = editorCanvasSize
+        if (isUsableCanvasSize(previousSize) && isUsableCanvasSize(size) && previousSize != size) {
+            viewModel.rescalePathsForCanvasSizeChange(previousSize, size)
+        }
+        editorCanvasSize = size
     }
 
     private fun markEditorHintSeen() {

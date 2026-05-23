@@ -2,6 +2,7 @@ package com.muding.android.presentation.editor
 
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.ViewModel
@@ -67,6 +68,17 @@ class AnnotationViewModel(
         paths.addAll(newPaths)
         undoPaths.clear()
         selectedPathIndex.value = null
+    }
+
+    fun rescalePathsForCanvasSizeChange(fromSize: Size, toSize: Size) {
+        if (!isUsableCanvasSize(fromSize) || !isUsableCanvasSize(toSize) || fromSize == toSize) return
+        for (index in paths.indices) {
+            paths[index] = scaleDrawingPathForCanvasResize(paths[index], fromSize, toSize)
+        }
+        for (index in undoPaths.indices) {
+            undoPaths[index] = scaleDrawingPathForCanvasResize(undoPaths[index], fromSize, toSize)
+        }
+        selectedPath()?.let(::syncControlsFromPath)
     }
 
     fun updatePath(index: Int, path: DrawingPath) {
