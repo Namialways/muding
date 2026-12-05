@@ -1,9 +1,5 @@
 package com.muding.android.presentation.main
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
-import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -12,12 +8,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -25,7 +24,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.muding.android.domain.usecase.PinHistoryRecord
@@ -37,9 +35,10 @@ fun RecordDetailScreen(
     onBack: () -> Unit,
     onRestore: () -> Unit,
     onEdit: () -> Unit,
+    onSaveToGallery: () -> Unit,
+    onShare: () -> Unit,
     onDelete: () -> Unit
 ) {
-    val context = LocalContext.current
     val tokens = rememberMainUiTokens()
 
     LazyColumn(
@@ -107,31 +106,6 @@ fun RecordDetailScreen(
         }
 
         item {
-            SettingGroup(title = "文件") {
-                Text(
-                    text = record.imageUri,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = tokens.palette.body
-                )
-                OutlinedButton(
-                    onClick = {
-                        copyToClipboard(
-                            context = context,
-                            label = "image_path",
-                            value = record.imageUri,
-                            message = "已复制路径"
-                        )
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(Icons.Default.ContentCopy, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("复制路径")
-                }
-            }
-        }
-
-        item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -146,20 +120,41 @@ fun RecordDetailScreen(
         }
 
         item {
-            OutlinedButton(onClick = onDelete, modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedButton(onClick = onSaveToGallery, modifier = Modifier.weight(1f)) {
+                    Icon(
+                        imageVector = Icons.Default.Download,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("保存到相册")
+                }
+                OutlinedButton(onClick = onShare, modifier = Modifier.weight(1f)) {
+                    Icon(
+                        imageVector = Icons.Default.Share,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("分享图片")
+                }
+            }
+        }
+
+        item {
+            OutlinedButton(
+                onClick = onDelete,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    contentColor = MaterialTheme.colorScheme.error
+                )
+            ) {
                 Text("删除记录")
             }
         }
     }
-}
-
-private fun copyToClipboard(
-    context: Context,
-    label: String,
-    value: String,
-    message: String
-) {
-    val clipboardManager = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-    clipboardManager.setPrimaryClip(ClipData.newPlainText(label, value))
-    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
 }

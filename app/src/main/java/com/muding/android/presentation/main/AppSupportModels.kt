@@ -5,23 +5,32 @@ import com.muding.android.feature.update.GitHubReleaseAsset
 
 data class PermissionSupportUiState(
     val overlayPermissionGranted: Boolean,
+    val notificationPermissionGranted: Boolean,
     val overlayStatusLabel: String,
+    val notificationStatusLabel: String,
     val screenshotStatusLabel: String,
     val summary: String,
-    val showOverlayPermissionAction: Boolean
+    val showOverlayPermissionAction: Boolean,
+    val showNotificationPermissionAction: Boolean
 ) {
     companion object {
-        fun from(overlayPermissionGranted: Boolean): PermissionSupportUiState {
+        fun from(
+            overlayPermissionGranted: Boolean,
+            notificationPermissionGranted: Boolean = true
+        ): PermissionSupportUiState {
             return PermissionSupportUiState(
                 overlayPermissionGranted = overlayPermissionGranted,
+                notificationPermissionGranted = notificationPermissionGranted,
                 overlayStatusLabel = if (overlayPermissionGranted) "已授权" else "需要授权",
+                notificationStatusLabel = if (notificationPermissionGranted) "已授权" else "建议开启",
                 screenshotStatusLabel = "截图时授权",
-                summary = if (overlayPermissionGranted) {
-                    "悬浮窗权限正常，截图授权会在首次截图时弹出。"
-                } else {
-                    "悬浮窗权限未开启，悬浮球无法显示。"
+                summary = when {
+                    !overlayPermissionGranted -> "悬浮窗权限未开启，悬浮球无法显示。"
+                    !notificationPermissionGranted -> "悬浮窗已就绪，建议开启通知权限以避免后台截图服务被中断。"
+                    else -> "悬浮窗与通知权限正常，截图授权会在首次截图时弹出。"
                 },
-                showOverlayPermissionAction = !overlayPermissionGranted
+                showOverlayPermissionAction = !overlayPermissionGranted,
+                showNotificationPermissionAction = !notificationPermissionGranted
             )
         }
     }
@@ -109,6 +118,7 @@ fun buildDiagnosticLogContent(
         appendLine("Muding Diagnostic Log")
         appendLine("Version: $appVersionName")
         appendLine("Overlay permission: ${permissionState.overlayStatusLabel}")
+        appendLine("Notification permission: ${permissionState.notificationStatusLabel}")
         appendLine("Screenshot permission: ${permissionState.screenshotStatusLabel}")
         appendLine("Update state: ${updateState.message}")
         appendLine("Session files: ${snapshot.sessionFileCount}")

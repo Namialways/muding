@@ -35,6 +35,8 @@ fun RecordsScreen(
     onDeleteHistory: (PinHistoryRecord) -> Unit,
     onRestoreHistory: (PinHistoryRecord) -> Unit,
     onEditHistory: (PinHistoryRecord) -> Unit,
+    onSaveHistoryToGallery: (PinHistoryRecord) -> Unit,
+    onShareHistory: (PinHistoryRecord) -> Unit,
     onOpenStorageSettings: () -> Unit
 ) {
     var selectedFilter by rememberSaveable { mutableStateOf(RecordsFilter.ALL) }
@@ -78,6 +80,8 @@ fun RecordsScreen(
             onBack = { selectedRecordId = null },
             onRestore = { onRestoreHistory(selectedRecord) },
             onEdit = { onEditHistory(selectedRecord) },
+            onSaveToGallery = { onSaveHistoryToGallery(selectedRecord) },
+            onShare = { onShareHistory(selectedRecord) },
             onDelete = {
                 onDeleteHistory(selectedRecord)
                 selectedRecordId = null
@@ -175,6 +179,8 @@ fun RecordsScreen(
                 PinHistoryRecordCard(
                     item = item,
                     onRestore = { onRestoreHistory(item.rawRecord) },
+                    onSaveToGallery = { onSaveHistoryToGallery(item.rawRecord) },
+                    onShare = { onShareHistory(item.rawRecord) },
                     onOpenDetails = { selectedRecordId = item.id }
                 )
             }

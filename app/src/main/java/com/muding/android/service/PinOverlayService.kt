@@ -10,10 +10,11 @@ import android.os.Build
 import android.os.IBinder
 import android.view.Gravity
 import android.view.WindowManager
-import androidx.compose.ui.platform.ComposeView
+import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.ComposeView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -22,19 +23,20 @@ import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.muding.android.app.AppGraph
+import com.muding.android.data.image.ImageExportRepository
 import com.muding.android.data.repository.PinHistoryRepository
 import com.muding.android.data.repository.RecentPinRepository
 import com.muding.android.data.settings.AppSettingsRepository
 import com.muding.android.data.settings.OnboardingGuideProgress
-import com.muding.android.feature.pin.creation.EditorLaunchRequest
-import com.muding.android.feature.pin.creation.PinCreationCoordinator
-import com.muding.android.feature.pin.source.PinDecodeTargetSizing
 import com.muding.android.domain.usecase.ClosedPinRecord
 import com.muding.android.domain.usecase.PinHistoryMetadata
 import com.muding.android.domain.usecase.PinHistorySourceType
 import com.muding.android.feature.onboarding.OnboardingGuideState
+import com.muding.android.feature.pin.creation.EditorLaunchRequest
+import com.muding.android.feature.pin.creation.PinCreationCoordinator
 import com.muding.android.feature.pin.runtime.PinManagerContent
 import com.muding.android.feature.pin.runtime.PinOverlayWindowController
+import com.muding.android.feature.pin.source.PinDecodeTargetSizing
 import com.muding.android.presentation.theme.MudingTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -54,6 +56,7 @@ class PinOverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
     private lateinit var pinHistoryRepository: PinHistoryRepository
     private lateinit var recentPinRepository: RecentPinRepository
     private lateinit var pinCreationCoordinator: PinCreationCoordinator
+    private lateinit var imageExportRepository: ImageExportRepository
     private var managerRefreshToken by mutableIntStateOf(0)
     private var pinHintView: ComposeView? = null
     private var pinHintParams: WindowManager.LayoutParams? = null
@@ -81,6 +84,7 @@ class PinOverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         pinHistoryRepository = AppGraph.pinHistoryRepository(this)
         recentPinRepository = AppGraph.recentPinRepository(this)
         pinCreationCoordinator = AppGraph.pinCreationCoordinator(this)
+        imageExportRepository = AppGraph.imageExportRepository(this)
         onboardingGuideState = OnboardingGuideState.fromProgress(settingsRepository.getOnboardingGuideProgress())
         lifecycleRegistry.currentState = Lifecycle.State.STARTED
         lifecycleRegistry.currentState = Lifecycle.State.RESUMED
@@ -95,6 +99,11 @@ class PinOverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
 
             ACTION_OPEN_MANAGER -> {
                 openManagerOverlay()
+                return START_NOT_STICKY
+            }
+
+            ACTION_TOGGLE_ALL_VISIBILITY -> {
+                toggleAllOverlaysVisibility()
                 return START_NOT_STICKY
             }
         }
@@ -135,6 +144,23 @@ class PinOverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    private fun toggleAllOverlaysVisibility() {
+        val targetVisible = resolveToggleAllVisibilityTarget(overlays.values.map { it.visible })
+        if (targetVisible == null) {
+            Toast.makeText(this, "当前没有贴图", Toast.LENGTH_SHORT).show()
+            if (managerView == null) {
+                stopSelf()
+            }
+            return
+        }
+        setAllOverlaysVisible(targetVisible)
+        Toast.makeText(
+            this,
+            if (targetVisible) "已恢复显示全部贴图" else "已隐藏全部贴图",
+            Toast.LENGTH_SHORT
+        ).show()
+    }
 
     private fun restoreLastClosedOverlay() {
         val record = recentPinRepository.popMostRecent() ?: return
@@ -240,10 +266,16 @@ class PinOverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
 
         val overlayId = UUID.randomUUID().toString()
         val appearanceSettings = settingsRepository.getPinAppearanceSettings()
+        val overlayTitle = resolvePinOverlayTitle(
+            displayName = historyMetadata.displayName,
+            textPreview = historyMetadata.textPreview,
+            sourceType = historySourceType
+        )
         val controller = PinOverlayWindowController(
             context = this,
             windowManager = windowManager,
             id = overlayId,
+            title = overlayTitle,
             bitmap = bitmap,
             imageUri = imageUriString,
             annotationSessionId = annotationSessionId,
@@ -445,6 +477,31 @@ class PinOverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         overlays.keys.toList().forEach { setOverlayVisible(it, visible) }
     }
 
+    private fun saveOverlayToGallery(overlayId: String) {
+        val controller = overlays[overlayId] ?: return
+        val bitmapCopy = try {
+            controller.bitmap.copy(Bitmap.Config.ARGB_8888, false)
+        } catch (_: Exception) {
+            null
+        } ?: return
+        serviceScope.launch {
+            val savedUri = try {
+                imageExportRepository.saveToGallery(bitmapCopy)
+            } catch (_: Exception) {
+                null
+            } finally {
+                if (!bitmapCopy.isRecycled) {
+                    bitmapCopy.recycle()
+                }
+            }
+            Toast.makeText(
+                this@PinOverlayService,
+                if (savedUri != null) "已保存到相册" else "保存失败",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+
     private fun closeOverlayFromManager(overlayId: String) {
         val controller = overlays[overlayId] ?: return
         rememberClosedOverlay(controller)
@@ -512,6 +569,7 @@ class PinOverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
                             val current = overlays[id]?.visible ?: return@PinManagerContent
                             setOverlayVisible(id, !current)
                         },
+                        onSaveOne = { id -> saveOverlayToGallery(id) },
                         onCloseOne = { id -> closeOverlayFromManager(id) },
                         onFocusOne = { id -> bringOverlayToFront(id) }
                     )
@@ -564,6 +622,7 @@ class PinOverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
     companion object {
         const val ACTION_RESTORE_LAST_CLOSED = "com.muding.android.action.RESTORE_LAST_CLOSED"
         const val ACTION_OPEN_MANAGER = "com.muding.android.action.OPEN_MANAGER"
+        const val ACTION_TOGGLE_ALL_VISIBILITY = "com.muding.android.action.TOGGLE_ALL_VISIBILITY"
         const val EXTRA_IMAGE_URI = "extra_image_uri"
         const val EXTRA_ANNOTATION_SESSION_ID = "extra_annotation_session_id"
         const val EXTRA_HISTORY_SOURCE = "extra_history_source"
@@ -571,5 +630,42 @@ class PinOverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         const val EXTRA_HISTORY_TEXT_PREVIEW = "extra_history_text_preview"
         const val EXTRA_INITIAL_CONTENT_WIDTH_PX = "extra_initial_content_width_px"
         const val EXTRA_INITIAL_CONTENT_HEIGHT_PX = "extra_initial_content_height_px"
+    }
+}
+
+internal fun resolveToggleAllVisibilityTarget(visibilities: Collection<Boolean>): Boolean? {
+    if (visibilities.isEmpty()) {
+        return null
+    }
+    return if (visibilities.any { it }) false else true
+}
+
+internal fun resolvePinOverlayTitle(
+    displayName: String?,
+    textPreview: String?,
+    sourceType: PinHistorySourceType
+): String {
+    val cleanDisplayName = displayName?.trim().orEmpty()
+    if (cleanDisplayName.isNotBlank()) {
+        return cleanDisplayName
+    }
+    val cleanPreview = textPreview
+        ?.replace(Regex("\\s+"), " ")
+        ?.trim()
+        .orEmpty()
+    if (cleanPreview.isNotBlank()) {
+        return if (cleanPreview.length > 14) {
+            cleanPreview.take(14) + "…"
+        } else {
+            cleanPreview
+        }
+    }
+    return when (sourceType) {
+        PinHistorySourceType.SCREENSHOT -> "截图直贴"
+        PinHistorySourceType.GALLERY_IMAGE -> "相册贴图"
+        PinHistorySourceType.CLIPBOARD_TEXT -> "剪贴板文字"
+        PinHistorySourceType.OCR_TEXT -> "OCR 文字"
+        PinHistorySourceType.EDITOR_EXPORT -> "编辑后贴图"
+        PinHistorySourceType.RESTORED_PIN -> "历史恢复"
     }
 }

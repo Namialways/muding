@@ -4,6 +4,7 @@ import com.muding.android.domain.usecase.RuntimeStorageSnapshot
 import com.muding.android.feature.update.AppUpdateResult
 import com.muding.android.feature.update.GitHubReleaseAsset
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -16,6 +17,20 @@ class AppSupportModelsTest {
         assertEquals("需要授权", state.overlayStatusLabel)
         assertTrue(state.summary.contains("悬浮窗"))
         assertTrue(state.showOverlayPermissionAction)
+    }
+
+    @Test
+    fun `permission support state highlights missing notification permission when overlay granted`() {
+        val state = PermissionSupportUiState.from(
+            overlayPermissionGranted = true,
+            notificationPermissionGranted = false
+        )
+
+        assertEquals("已授权", state.overlayStatusLabel)
+        assertEquals("建议开启", state.notificationStatusLabel)
+        assertFalse(state.showOverlayPermissionAction)
+        assertTrue(state.showNotificationPermissionAction)
+        assertTrue(state.summary.contains("通知权限"))
     }
 
     @Test
@@ -57,7 +72,10 @@ class AppSupportModelsTest {
     fun `diagnostic log includes version permission and storage`() {
         val content = buildDiagnosticLogContent(
             appVersionName = "1.0.1",
-            permissionState = PermissionSupportUiState.from(overlayPermissionGranted = true),
+            permissionState = PermissionSupportUiState.from(
+                overlayPermissionGranted = true,
+                notificationPermissionGranted = false
+            ),
             updateState = UpdateCheckUiState.idle(currentVersionName = "1.0.1"),
             snapshot = MainScreenSnapshot(
                 sessionFileCount = 2,
@@ -77,6 +95,7 @@ class AppSupportModelsTest {
 
         assertTrue(content.contains("Version: 1.0.1"))
         assertTrue(content.contains("Overlay permission: 已授权"))
+        assertTrue(content.contains("Notification permission: 建议开启"))
         assertTrue(content.contains("Image cache: 3.0 KB"))
         assertTrue(content.contains("Work records: 768 B"))
     }

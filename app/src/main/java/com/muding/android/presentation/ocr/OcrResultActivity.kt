@@ -25,6 +25,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -101,15 +102,21 @@ class OcrResultActivity : ComponentActivity() {
                         initialTargetLanguageTag = initialTargetLanguageTag,
                         initialAutoTranslate = initialAutoTranslate,
                         onCreateTextPin = { text -> createTextPin(text) },
-                        onCopyText = { text -> copyText(text) },
-                        onTranslate = { text, targetLanguageTag, onComplete ->
+                        onCopyText = { text, message -> copyText(text, message) },
+                        onTranslate = { text, targetLanguageTag, onSuccess, onFinished ->
                             val settings = settingsRepository.getTranslationSettings()
                             val translationEngine = resolveOcrTranslationEngine(
                                 settings = settings,
                                 localEngine = localTranslationEngine,
                                 cloudEngine = cloudTranslationEngine
                             )
-                            translateWithEngine(text, targetLanguageTag, translationEngine, onComplete)
+                            translateWithEngine(
+                                text = text,
+                                targetLanguageTag = targetLanguageTag,
+                                engine = translationEngine,
+                                onComplete = onSuccess,
+                                onFinished = onFinished
+                            )
                         },
                         onClose = { finishFlow() }
                     )
@@ -140,21 +147,23 @@ class OcrResultActivity : ComponentActivity() {
         }
     }
 
-    private fun copyText(text: String) {
+    private fun copyText(text: String, toastMessage: String = "已复制 OCR 文本") {
         val clipboardManager = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         clipboardManager.setPrimaryClip(ClipData.newPlainText("ocr_text", text))
-        Toast.makeText(this, "已复制 OCR 文本", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, toastMessage, Toast.LENGTH_SHORT).show()
     }
 
     private fun translateWithEngine(
         text: String,
         targetLanguageTag: String,
         engine: TranslationEngine,
-        onComplete: (String) -> Unit
+        onComplete: (String) -> Unit,
+        onFinished: () -> Unit
     ) {
         val normalizedText = text.trim()
         if (normalizedText.isBlank()) {
             Toast.makeText(this, "没有可翻译的文本", Toast.LENGTH_SHORT).show()
+            onFinished()
             return
         }
         lifecycleScope.launch {
@@ -172,6 +181,8 @@ class OcrResultActivity : ComponentActivity() {
                     TranslationErrorMessages.resolve(e),
                     Toast.LENGTH_SHORT
                 ).show()
+            } finally {
+                onFinished()
             }
         }
     }
@@ -231,6 +242,20 @@ internal fun shouldStartInitialAutoTranslate(
     return initialAutoTranslate && !autoTranslateStarted && text.isNotBlank()
 }
 
+internal fun canStartTranslation(
+    sourceText: String,
+    isTranslating: Boolean
+): Boolean {
+    return sourceText.isNotBlank() && !isTranslating
+}
+
+internal fun canActOnTranslatedText(
+    translatedText: String,
+    isTranslating: Boolean
+): Boolean {
+    return translatedText.isNotBlank() && !isTranslating
+}
+
 internal class OcrResultFloatingBallRestorePolicy(
     private val shouldRestoreFloatingBall: Boolean,
     private val restoreFloatingBall: () -> Unit
@@ -258,12 +283,13 @@ private fun OcrResultScreen(
     initialTargetLanguageTag: String,
     initialAutoTranslate: Boolean,
     onCreateTextPin: (String) -> Unit,
-    onCopyText: (String) -> Unit,
-    onTranslate: (String, String, (String) -> Unit) -> Unit,
+    onCopyText: (String, String) -> Unit,
+    onTranslate: (String, String, (String) -> Unit, () -> Unit) -> Unit,
     onClose: () -> Unit
 ) {
     var text by remember(initialText) { mutableStateOf(initialText) }
     var translatedText by remember { mutableStateOf("") }
+    var isTranslating by remember { mutableStateOf(false) }
     var targetLanguageTag by remember(initialTargetLanguageTag) {
         mutableStateOf(TranslationLanguageCatalog.findByAppTag(initialTargetLanguageTag).appTag)
     }
@@ -272,10 +298,23 @@ private fun OcrResultScreen(
     }
     val targetLanguage = TranslationLanguageCatalog.findByAppTag(targetLanguageTag)
 
+    fun triggerTranslate(sourceText: String) {
+        if (!canStartTranslation(sourceText, isTranslating)) {
+            return
+        }
+        isTranslating = true
+        onTranslate(
+            sourceText.trim(),
+            targetLanguageTag,
+            { translated -> translatedText = translated },
+            { isTranslating = false }
+        )
+    }
+
     LaunchedEffect(initialAutoTranslate, autoTranslateStarted, text, targetLanguageTag) {
         if (shouldStartInitialAutoTranslate(initialAutoTranslate, autoTranslateStarted, text)) {
             autoTranslateStarted = true
-            onTranslate(text.trim(), targetLanguageTag) { translatedText = it }
+            triggerTranslate(text)
         }
     }
 
@@ -291,7 +330,7 @@ private fun OcrResultScreen(
             style = MaterialTheme.typography.headlineSmall
         )
         Text(
-            text = "可先修正识别文字，再生成贴图或执行翻译。",
+            text = "可先修正识别文字，再生成贴图或直接翻译并贴出译文。",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -300,7 +339,7 @@ private fun OcrResultScreen(
             onValueChange = { text = it },
             modifier = Modifier
                 .fillMaxWidth()
-                .height(260.dp),
+                .height(220.dp),
             label = { Text("识别文本") }
         )
         Row(
@@ -312,22 +351,22 @@ private fun OcrResultScreen(
                 modifier = Modifier.weight(1f),
                 enabled = text.isNotBlank()
             ) {
-                Text("生成文字贴图")
+                Text("原文贴图")
             }
             OutlinedButton(
-                onClick = { onCopyText(text.trim()) },
+                onClick = { onCopyText(text.trim(), "已复制 OCR 文本") },
                 modifier = Modifier.weight(1f),
                 enabled = text.isNotBlank()
             ) {
-                Text("复制文本")
+                Text("复制原文")
             }
         }
         Button(
-            onClick = { onTranslate(text.trim(), targetLanguageTag) { translatedText = it } },
+            onClick = { triggerTranslate(text) },
             modifier = Modifier.fillMaxWidth(),
-            enabled = text.isNotBlank()
+            enabled = canStartTranslation(text, isTranslating)
         ) {
-            Text("翻译")
+            Text(if (isTranslating) "翻译中..." else "翻译")
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             TranslationResultHeader(
@@ -336,14 +375,37 @@ private fun OcrResultScreen(
                     targetLanguageTag = option.appTag
                 }
             )
+            if (isTranslating) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
             OutlinedTextField(
                 value = translatedText,
                 onValueChange = { translatedText = it },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(220.dp),
-                label = { Text("翻译结果") }
+                    .height(200.dp),
+                label = { Text("翻译结果") },
+                placeholder = { Text(if (isTranslating) "正在翻译..." else "点击上方“翻译”生成译文") }
             )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Button(
+                    onClick = { onCreateTextPin(translatedText.trim()) },
+                    modifier = Modifier.weight(1f),
+                    enabled = canActOnTranslatedText(translatedText, isTranslating)
+                ) {
+                    Text("译文贴图")
+                }
+                OutlinedButton(
+                    onClick = { onCopyText(translatedText.trim(), "已复制译文") },
+                    modifier = Modifier.weight(1f),
+                    enabled = canActOnTranslatedText(translatedText, isTranslating)
+                ) {
+                    Text("复制译文")
+                }
+            }
         }
         Spacer(modifier = Modifier.height(4.dp))
         OutlinedButton(

@@ -74,6 +74,9 @@ interface AppSettingsRepository {
     fun getDefaultPinCornerRadiusDp(): Float
     fun setDefaultPinCornerRadiusDp(radiusDp: Float)
 
+    fun isFloatingBallEnabled(): Boolean = true
+    fun setFloatingBallEnabled(enabled: Boolean) = Unit
+
     fun getFloatingBallSettings(): FloatingBallSettings
     fun setFloatingBallSizeDp(sizeDp: Int)
     fun setFloatingBallOpacity(opacity: Float)

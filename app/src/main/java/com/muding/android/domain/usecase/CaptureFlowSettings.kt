@@ -158,6 +158,14 @@ class CaptureFlowSettings private constructor(
         prefs.edit().putInt(KEY_PIN_HISTORY_RETAIN_DAYS, days.coerceIn(1, 365)).apply()
     }
 
+    fun isFloatingBallEnabled(): Boolean {
+        return prefs.getBoolean(KEY_FLOATING_BALL_ENABLED, true)
+    }
+
+    fun setFloatingBallEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_FLOATING_BALL_ENABLED, enabled).apply()
+    }
+
     fun getFloatingBallSizeDp(): Int {
         return prefs.getInt(KEY_FLOATING_BALL_SIZE_DP, 46).coerceIn(
             FLOATING_BALL_MIN_SIZE_DP,
@@ -377,6 +385,7 @@ class CaptureFlowSettings private constructor(
         private const val KEY_PIN_HISTORY_ENABLED = "pin_history_enabled"
         private const val KEY_MAX_PIN_HISTORY_COUNT = "max_pin_history_count"
         private const val KEY_PIN_HISTORY_RETAIN_DAYS = "pin_history_retain_days"
+        private const val KEY_FLOATING_BALL_ENABLED = "floating_ball_enabled"
         private const val KEY_FLOATING_BALL_SIZE_DP = "floating_ball_size_dp"
         private const val KEY_FLOATING_BALL_OPACITY = "floating_ball_opacity"
         private const val KEY_FLOATING_BALL_THEME = "floating_ball_theme"

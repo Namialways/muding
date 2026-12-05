@@ -27,17 +27,21 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowOutward
 import androidx.compose.material.icons.filled.BrokenImage
 import androidx.compose.material.icons.filled.Camera
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Sort
 import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -652,11 +656,15 @@ fun EmptyStateCard(
 fun PinHistoryRecordCard(
     item: PinHistoryListItemUiModel,
     onRestore: () -> Unit,
+    onSaveToGallery: () -> Unit,
+    onShare: () -> Unit,
     onOpenDetails: () -> Unit
 ) {
     val tokens = rememberMainUiTokens()
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onOpenDetails),
         shape = RoundedCornerShape(tokens.corners.card),
         border = mainUiBorder(),
         colors = mainUiStrongCardColors()
@@ -716,13 +724,37 @@ fun PinHistoryRecordCard(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                OutlinedButton(onClick = onRestore, modifier = Modifier.weight(1f)) {
+                Button(onClick = onRestore, modifier = Modifier.weight(1f)) {
                     Text("恢复贴图")
                 }
-                OutlinedButton(onClick = onOpenDetails, modifier = Modifier.weight(1f)) {
-                    Text("查看详情")
+                Surface(
+                    shape = RoundedCornerShape(tokens.corners.card),
+                    color = tokens.palette.surfaceMuted,
+                    border = mainUiBorder()
+                ) {
+                    IconButton(onClick = onSaveToGallery) {
+                        Icon(
+                            imageVector = Icons.Default.Download,
+                            contentDescription = "保存到相册",
+                            tint = tokens.palette.title
+                        )
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(tokens.corners.card),
+                    color = tokens.palette.surfaceMuted,
+                    border = mainUiBorder()
+                ) {
+                    IconButton(onClick = onShare) {
+                        Icon(
+                            imageVector = Icons.Default.Share,
+                            contentDescription = "分享图片",
+                            tint = tokens.palette.title
+                        )
+                    }
                 }
             }
         }

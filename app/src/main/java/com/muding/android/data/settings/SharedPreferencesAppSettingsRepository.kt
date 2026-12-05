@@ -102,6 +102,14 @@ class SharedPreferencesAppSettingsRepository(context: Context) : AppSettingsRepo
         settings.setDefaultPinCornerRadiusDp(radiusDp)
     }
 
+    override fun isFloatingBallEnabled(): Boolean {
+        return settings.isFloatingBallEnabled()
+    }
+
+    override fun setFloatingBallEnabled(enabled: Boolean) {
+        settings.setFloatingBallEnabled(enabled)
+    }
+
     override fun getFloatingBallSettings(): FloatingBallSettings {
         return FloatingBallSettings(
             sizeDp = settings.getFloatingBallSizeDp(),

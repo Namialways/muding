@@ -38,13 +38,17 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Camera
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.TextFields
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.ViewList
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Divider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -104,6 +108,9 @@ import com.muding.android.presentation.theme.floatingBallThemeColors
 import com.muding.android.presentation.theme.MudingTheme
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -196,6 +203,7 @@ class FloatingBallService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         onboardingGuideState = OnboardingGuideState.fromProgress(settingsRepository.getOnboardingGuideProgress())
 
         showFloatingBall()
+        _isRunningFlow.value = floatingView != null
 
         lifecycleRegistry.currentState = Lifecycle.State.STARTED
         lifecycleRegistry.currentState = Lifecycle.State.RESUMED
@@ -713,6 +721,21 @@ class FloatingBallService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         )
     }
 
+    private fun toggleAllPinsVisibility() {
+        setFloatingMenuExpanded(false)
+        startService(
+            Intent(this, PinOverlayService::class.java).apply {
+                action = PinOverlayService.ACTION_TOGGLE_ALL_VISIBILITY
+            }
+        )
+    }
+
+    private fun disableAndStopFloatingBall() {
+        setFloatingMenuExpanded(false)
+        settingsRepository.setFloatingBallEnabled(false)
+        stopSelf()
+    }
+
     private fun openPinManager() {
         setFloatingMenuExpanded(false)
         startService(
@@ -873,13 +896,14 @@ class FloatingBallService : Service(), LifecycleOwner, SavedStateRegistryOwner {
                     FloatingMenu(
                         onScreenshot = { startStandardScreenshot() },
                         onScreenshotOcr = { startScreenshotOcr() },
-                        onGallery = { openGalleryPicker() },
-                        onGalleryOcr = { openGalleryOcr() },
-                        onClipboardText = { openClipboardTextPin() },
+                        onScreenshotTranslate = { startScreenshotTranslation() },
+                        onToggleAllPinsVisibility = { toggleAllPinsVisibility() },
                         onRestorePin = { restoreLastClosedPin() },
                         onManagePins = { openPinManager() },
+                        onGallery = { openGalleryPicker() },
+                        onClipboardText = { openClipboardTextPin() },
                         onSettings = { openSettings() },
-                        onExit = { stopSelf() }
+                        onDisableFloatingBall = { disableAndStopFloatingBall() }
                     )
                 }
             }
@@ -1132,11 +1156,15 @@ class FloatingBallService : Service(), LifecycleOwner, SavedStateRegistryOwner {
             }
         }
         floatingView = null
+        _isRunningFlow.value = false
     }
 
     companion object {
         private const val CHANNEL_ID = "floating_ball_service"
         private const val NOTIFICATION_ID = 1
+
+        private val _isRunningFlow = MutableStateFlow(false)
+        val isRunningFlow: StateFlow<Boolean> = _isRunningFlow.asStateFlow()
 
         const val ACTION_START_SCREENSHOT = "com.muding.android.action.START_SCREENSHOT"
         const val ACTION_REFRESH_FLOATING_BALL_APPEARANCE =
@@ -1272,13 +1300,14 @@ private fun FloatingMenu(
     modifier: Modifier = Modifier,
     onScreenshot: () -> Unit,
     onScreenshotOcr: () -> Unit,
-    onGallery: () -> Unit,
-    onGalleryOcr: () -> Unit,
-    onClipboardText: () -> Unit,
+    onScreenshotTranslate: () -> Unit,
+    onToggleAllPinsVisibility: () -> Unit,
     onRestorePin: () -> Unit,
     onManagePins: () -> Unit,
+    onGallery: () -> Unit,
+    onClipboardText: () -> Unit,
     onSettings: () -> Unit,
-    onExit: () -> Unit
+    onDisableFloatingBall: () -> Unit
 ) {
     Card(
         modifier = modifier
@@ -1298,23 +1327,19 @@ private fun FloatingMenu(
                 onClick = onScreenshotOcr
             )
             MenuButton(
-                icon = Icons.Default.PhotoLibrary,
-                text = "相册贴图",
-                onClick = onGallery
+                icon = Icons.Default.Translate,
+                text = "截图翻译",
+                onClick = onScreenshotTranslate
             )
+            Divider(modifier = Modifier.padding(vertical = 4.dp))
             MenuButton(
-                icon = Icons.Default.PhotoLibrary,
-                text = "相册 OCR",
-                onClick = onGalleryOcr
-            )
-            MenuButton(
-                icon = Icons.Default.TextFields,
-                text = "剪贴板文字贴图",
-                onClick = onClipboardText
+                icon = Icons.Default.VisibilityOff,
+                text = "隐/显全部贴图",
+                onClick = onToggleAllPinsVisibility
             )
             MenuButton(
                 icon = Icons.Default.History,
-                text = "恢复已关闭贴图",
+                text = "恢复上次关闭",
                 onClick = onRestorePin
             )
             MenuButton(
@@ -1322,15 +1347,27 @@ private fun FloatingMenu(
                 text = "贴图管理",
                 onClick = onManagePins
             )
+            Divider(modifier = Modifier.padding(vertical = 4.dp))
+            MenuButton(
+                icon = Icons.Default.PhotoLibrary,
+                text = "相册贴图",
+                onClick = onGallery
+            )
+            MenuButton(
+                icon = Icons.Default.ContentPaste,
+                text = "剪贴板贴图",
+                onClick = onClipboardText
+            )
+            Divider(modifier = Modifier.padding(vertical = 4.dp))
             MenuButton(
                 icon = Icons.Default.Settings,
-                text = "设置",
+                text = "打开设置",
                 onClick = onSettings
             )
             MenuButton(
                 icon = Icons.Default.Close,
-                text = "退出",
-                onClick = onExit
+                text = "关闭悬浮球",
+                onClick = onDisableFloatingBall
             )
         }
     }

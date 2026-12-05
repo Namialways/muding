@@ -35,14 +35,14 @@ import com.muding.android.domain.usecase.FloatingBallClickAction
 import com.muding.android.domain.usecase.FloatingBallTheme
 import com.muding.android.domain.usecase.PinHistoryRecord
 import com.muding.android.domain.usecase.PinScaleMode
+import com.muding.android.feature.onboarding.OnboardingGuideState
 import com.muding.android.feature.update.AppUpdateDownloadProgress
 import com.muding.android.feature.update.AppUpdateDownloadResult
 import com.muding.android.feature.update.AppUpdateResult
 import com.muding.android.feature.update.GitHubReleaseAsset
-import com.muding.android.feature.onboarding.OnboardingGuideState
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -50,6 +50,8 @@ import kotlinx.coroutines.withContext
 @Composable
 fun MainScreen(
     hasOverlayPermission: Boolean,
+    hasNotificationPermission: Boolean,
+    floatingBallRunning: Boolean,
     initialAction: CaptureResultAction,
     initialFloatingBallClickAction: FloatingBallClickAction,
     initialScaleMode: PinScaleMode,
@@ -87,6 +89,8 @@ fun MainScreen(
     onDeleteHistory: (PinHistoryRecord) -> Unit,
     onRestoreHistory: (PinHistoryRecord) -> Unit,
     onEditHistory: (PinHistoryRecord) -> Unit,
+    onSaveHistoryToGallery: (PinHistoryRecord) -> Unit,
+    onShareHistory: (PinHistoryRecord) -> Unit,
     onRefreshRecords: () -> MainScreenSnapshot,
     onCheckForUpdates: suspend () -> AppUpdateResult,
     onDownloadUpdate: suspend (GitHubReleaseAsset, suspend (AppUpdateDownloadProgress) -> Unit) -> AppUpdateDownloadResult,
@@ -95,10 +99,11 @@ fun MainScreen(
     onOpenProjectPage: () -> Unit,
     onExportDiagnostics: (MainScreenSnapshot, PermissionSupportUiState, UpdateCheckUiState) -> Unit,
     onRequestPermission: () -> Unit,
+    onRequestNotificationPermission: () -> Unit,
     onOpenGalleryPin: () -> Unit,
     onOpenGalleryOcr: () -> Unit,
     onOpenClipboardTextPin: () -> Unit,
-    onStartService: () -> Unit
+    onSetFloatingBallEnabled: (Boolean) -> Unit
 ) {
     var currentDestination by remember { mutableStateOf(MainDestination.HOME) }
     var currentSettingsSection by remember { mutableStateOf<SettingsSection?>(null) }
@@ -236,6 +241,11 @@ fun MainScreen(
         }
     }
 
+    val permissionSupportUiState = PermissionSupportUiState.from(
+        overlayPermissionGranted = permissionGranted,
+        notificationPermissionGranted = hasNotificationPermission
+    )
+
     BackHandler(
         enabled = currentDestination == MainDestination.SETTINGS && currentSettingsSection != null
     ) {
@@ -312,26 +322,17 @@ fun MainScreen(
             MainDestination.HOME -> HomeDashboardScreen(
                 modifier = Modifier.padding(paddingValues),
                 permissionGranted = permissionGranted,
-                selectedAction = selectedAction,
-                selectedScaleMode = selectedScaleMode,
-                defaultPinShadowEnabled = defaultPinShadowEnabled,
-                defaultPinCornerRadiusDp = defaultPinCornerRadiusDp,
-                floatingBallTheme = floatingBallTheme,
-                floatingBallAppearanceMode = floatingBallAppearanceMode,
-                floatingBallSizeDp = floatingBallSizeDp,
+                notificationPermissionGranted = hasNotificationPermission,
+                floatingBallRunning = floatingBallRunning,
                 showFirstRunGuide = onboardingGuideState.shouldShowHomeGuide(
                     isOnHomeDestination = currentDestination == MainDestination.HOME
                 ),
                 onOpenGalleryPin = onOpenGalleryPin,
                 onOpenGalleryOcr = onOpenGalleryOcr,
                 onOpenClipboardTextPin = onOpenClipboardTextPin,
-                onOpenTranslationSettings = {
-                    currentDestination = MainDestination.SETTINGS
-                    currentSettingsSection = SettingsSection.OCR_AND_TRANSLATION
-                },
                 onRequestPermission = onRequestPermission,
-                onStartService = onStartService,
-                onOpenSettings = { currentDestination = MainDestination.SETTINGS },
+                onRequestNotificationPermission = onRequestNotificationPermission,
+                onSetFloatingBallEnabled = onSetFloatingBallEnabled,
                 onDismissFirstRunGuide = {
                     onboardingGuideState = onboardingGuideState.markHomeGuideSeen()
                     onHomeOnboardingGuideSeen()
@@ -346,6 +347,8 @@ fun MainScreen(
                 onDeleteHistory = { runRecordsMutation { onDeleteHistory(it) } },
                 onRestoreHistory = onRestoreHistory,
                 onEditHistory = onEditHistory,
+                onSaveHistoryToGallery = onSaveHistoryToGallery,
+                onShareHistory = onShareHistory,
                 onOpenStorageSettings = {
                     currentDestination = MainDestination.SETTINGS
                     currentSettingsSection = SettingsSection.STORAGE_AND_RECORDS
@@ -373,7 +376,7 @@ fun MainScreen(
                 retainDays = retainDays,
                 snapshot = snapshot,
                 appVersionName = appVersionName,
-                permissionSupportUiState = PermissionSupportUiState.from(permissionGranted),
+                permissionSupportUiState = permissionSupportUiState,
                 updateCheckUiState = updateCheckUiState,
                 updateDownloadUiState = updateDownloadUiState,
                 onOpenSection = { currentSettingsSection = it },
@@ -450,7 +453,7 @@ fun MainScreen(
                 onExportDiagnostics = {
                     onExportDiagnostics(
                         snapshot,
-                        PermissionSupportUiState.from(permissionGranted),
+                        permissionSupportUiState,
                         updateCheckUiState
                     )
                 },

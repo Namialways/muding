@@ -171,6 +171,7 @@ private fun LocalTranslationGroup(
             label = "模型状态",
             value = uiState.localModelStatusLabel
         )
+        StatusMessage(message = "离线翻译模型约 30MB / 语言，首次使用前建议在 Wi-Fi 下提前下载。")
         uiState.localModelActionLabel?.let { actionLabel ->
             LocalModelActionButton(
                 actionLabel = actionLabel,

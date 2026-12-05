@@ -1,16 +1,20 @@
 package com.muding.android
 
+import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.app.ActivityCompat
 import androidx.lifecycle.lifecycleScope
 import com.muding.android.app.AppGraph
 import com.muding.android.core.model.PinSourceType
@@ -27,6 +31,7 @@ import com.muding.android.domain.usecase.FloatingBallAppearanceMode
 import com.muding.android.domain.usecase.FloatingBallTheme
 import com.muding.android.domain.usecase.PermissionHandler
 import com.muding.android.domain.usecase.PinHistoryMetadata
+import com.muding.android.domain.usecase.RecordImageExporter
 import com.muding.android.feature.floatingball.FloatingBallImageProcessor
 import com.muding.android.feature.pin.creation.EditorLaunchRequest
 import com.muding.android.feature.pin.creation.PinCreationCoordinator
@@ -62,8 +67,12 @@ class MainActivity : ComponentActivity() {
     private lateinit var updateDownloader: AppUpdateDownloader
     private lateinit var updateInstaller: AppUpdateInstaller
     private lateinit var diagnosticLogExporter: DiagnosticLogExporter
+    private lateinit var recordImageExporter: RecordImageExporter
     private var pendingUpdateInstallPath: String? = null
 
+    private var hasOverlayPermission by mutableStateOf(false)
+    private var hasNotificationPermission by mutableStateOf(true)
+    private var hasRequestedNotificationPermission = false
     private var floatingBallSettings by mutableStateOf(defaultFloatingBallSettings())
     private var onboardingGuideProgress by mutableStateOf(defaultOnboardingGuideProgress())
 
@@ -72,6 +81,21 @@ class MainActivity : ComponentActivity() {
     ) { result ->
         if (result.resultCode == RESULT_OK) {
             floatingBallSettings = settingsRepository.getFloatingBallSettings()
+        }
+    }
+
+    private val notificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        hasNotificationPermission = granted || permissionHandler.hasNotificationPermission()
+        if (!hasNotificationPermission &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !ActivityCompat.shouldShowRequestPermissionRationale(
+                this,
+                Manifest.permission.POST_NOTIFICATIONS
+            )
+        ) {
+            permissionHandler.openNotificationSettings(this)
         }
     }
 
@@ -90,6 +114,10 @@ class MainActivity : ComponentActivity() {
         updateDownloader = AppUpdateDownloader(this)
         updateInstaller = AppUpdateInstaller(this)
         diagnosticLogExporter = DiagnosticLogExporter(this)
+        recordImageExporter = RecordImageExporter(
+            context = this,
+            imageExportRepository = AppGraph.imageExportRepository(this)
+        )
         appMaintenanceCoordinator = AppMaintenanceCoordinator(
             annotationSessionRepository = annotationSessionRepository,
             pinHistoryRepository = pinHistoryRepository,
@@ -102,11 +130,15 @@ class MainActivity : ComponentActivity() {
         floatingBallSettings = settingsRepository.getFloatingBallSettings()
         onboardingGuideProgress = settingsRepository.getOnboardingGuideProgress()
         val pinHistorySettings = settingsRepository.getPinHistorySettings()
+        syncPermissionStates()
 
         setContent {
+            val floatingBallRunning by FloatingBallService.isRunningFlow.collectAsState()
             MudingTheme {
                 MainScreen(
-                    hasOverlayPermission = permissionHandler.hasOverlayPermission(),
+                    hasOverlayPermission = hasOverlayPermission,
+                    hasNotificationPermission = hasNotificationPermission,
+                    floatingBallRunning = floatingBallRunning,
                     initialAction = settingsRepository.getCaptureResultAction(),
                     initialFloatingBallClickAction = settingsRepository.getFloatingBallClickAction(),
                     initialScaleMode = settingsRepository.getPinScaleMode(),
@@ -222,6 +254,33 @@ class MainActivity : ComponentActivity() {
                             )
                         )
                     },
+                    onSaveHistoryToGallery = { record ->
+                        lifecycleScope.launch {
+                            recordImageExporter.saveToGallery(record.imageUri)
+                                .onSuccess {
+                                    Toast.makeText(this@MainActivity, "已保存到相册", Toast.LENGTH_SHORT).show()
+                                }
+                                .onFailure { error ->
+                                    Toast.makeText(
+                                        this@MainActivity,
+                                        "保存失败：${error.message ?: "请稍后重试"}",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                        }
+                    },
+                    onShareHistory = { record ->
+                        lifecycleScope.launch {
+                            recordImageExporter.shareImage(record.imageUri)
+                                .onFailure { error ->
+                                    Toast.makeText(
+                                        this@MainActivity,
+                                        "分享失败：${error.message ?: "请稍后重试"}",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                        }
+                    },
                     onRefreshRecords = {
                         pruneRecords()
                         buildSnapshot()
@@ -251,6 +310,9 @@ class MainActivity : ComponentActivity() {
                     onRequestPermission = {
                         permissionHandler.requestOverlayPermission(this)
                     },
+                    onRequestNotificationPermission = {
+                        requestNotificationPermission()
+                    },
                     onOpenGalleryPin = {
                         openGalleryPinPicker()
                     },
@@ -260,8 +322,8 @@ class MainActivity : ComponentActivity() {
                     onOpenClipboardTextPin = {
                         openClipboardTextPin()
                     },
-                    onStartService = {
-                        startFloatingBallService()
+                    onSetFloatingBallEnabled = { enabled ->
+                        setFloatingBallEnabled(enabled)
                     }
                 )
             }
@@ -270,10 +332,51 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (permissionHandler.hasOverlayPermission()) {
+        syncPermissionStates()
+        if (shouldAutoStartFloatingBall(hasOverlayPermission, settingsRepository.isFloatingBallEnabled())) {
             startFloatingBallService()
         }
         resumePendingUpdateInstallIfReady()
+    }
+
+    private fun syncPermissionStates() {
+        hasOverlayPermission = permissionHandler.hasOverlayPermission()
+        hasNotificationPermission = permissionHandler.hasNotificationPermission()
+    }
+
+    private fun requestNotificationPermission() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            hasNotificationPermission = true
+            return
+        }
+        if (permissionHandler.hasNotificationPermission()) {
+            hasNotificationPermission = true
+            return
+        }
+        if (hasRequestedNotificationPermission &&
+            !ActivityCompat.shouldShowRequestPermissionRationale(
+                this,
+                Manifest.permission.POST_NOTIFICATIONS
+            )
+        ) {
+            permissionHandler.openNotificationSettings(this)
+            return
+        }
+        hasRequestedNotificationPermission = true
+        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
+    private fun setFloatingBallEnabled(enabled: Boolean) {
+        if (enabled && !permissionHandler.hasOverlayPermission()) {
+            permissionHandler.requestOverlayPermission(this)
+            return
+        }
+        settingsRepository.setFloatingBallEnabled(enabled)
+        if (enabled) {
+            startFloatingBallService()
+        } else {
+            stopService(Intent(this, FloatingBallService::class.java))
+        }
     }
 
     private fun pruneRecords() {
@@ -405,7 +508,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun refreshFloatingBallAppearance() {
-        if (!permissionHandler.hasOverlayPermission()) {
+        if (!permissionHandler.hasOverlayPermission() || !FloatingBallService.isRunningFlow.value) {
             return
         }
         startService(
@@ -419,9 +522,10 @@ class MainActivity : ComponentActivity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == PermissionHandler.REQUEST_CODE_OVERLAY_PERMISSION) {
-            if (permissionHandler.hasOverlayPermission()) {
+            syncPermissionStates()
+            if (hasOverlayPermission) {
+                settingsRepository.setFloatingBallEnabled(true)
                 startFloatingBallService()
-                moveTaskToBack(true)
             }
         }
     }
@@ -447,4 +551,11 @@ class MainActivity : ComponentActivity() {
             )
         }
     }
+}
+
+internal fun shouldAutoStartFloatingBall(
+    hasOverlayPermission: Boolean,
+    floatingBallEnabled: Boolean
+): Boolean {
+    return hasOverlayPermission && floatingBallEnabled
 }

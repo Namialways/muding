@@ -21,6 +21,7 @@ class PinOverlayWindowController(
     private val context: Context,
     private val windowManager: WindowManager,
     val id: String,
+    val title: String,
     val bitmap: Bitmap,
     val imageUri: String,
     val annotationSessionId: String?,
@@ -154,6 +155,7 @@ class PinOverlayWindowController(
     fun snapshot(): PinOverlaySnapshot {
         return PinOverlaySnapshot(
             id = id,
+            title = title,
             bitmap = bitmap,
             visible = visible
         )
