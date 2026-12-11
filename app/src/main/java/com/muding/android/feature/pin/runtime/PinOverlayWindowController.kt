@@ -58,6 +58,7 @@ class PinOverlayWindowController(
         private set
     private var layoutUpdateScheduled = false
     private var shakeAnimator: ValueAnimator? = null
+    private val retiringViews = mutableListOf<View>()
     private var scaleAnchorActive = false
     private var scaleAnchorRawFocusX = 0f
     private var scaleAnchorRawFocusY = 0f
@@ -84,41 +85,46 @@ class PinOverlayWindowController(
         y = initialY
     }
 
-    val overlayView = PinnedImageRenderView(context).apply {
-        this.bitmap = this@PinOverlayWindowController.bitmap
-        this.scaleMode = scaleMode
-        this.shadowEnabled = runtimeState.shadowEnabled
-        this.cornerRadiusPx = runtimeState.cornerRadiusDp * density
-        onFocusRequested = {
-            onInteracted()
-            onFocusRequested()
-        }
-        onMoveWindow = { dx, dy ->
-            onInteracted()
-            moveBy(dx, dy)
-        }
-        onScaleGestureStart = { focusX, focusY ->
-            onInteracted()
-            beginScaleGesture(focusX, focusY)
-        }
-        onScaleGesture = { scaleFactorX, scaleFactorY, focusX, focusY ->
-            onInteracted()
-            applyScaleGesture(scaleFactorX, scaleFactorY, focusX, focusY)
-        }
-        onScaleGestureEnd = {
-            endScaleGesture()
-        }
-        onDragResize = { mode, dx, dy ->
-            onInteracted()
-            applyDragResize(mode, dx, dy)
-        }
-        onLongPress = {
-            onInteracted()
-            onEditRequested()
-        }
-        onDoubleTap = {
-            onInteracted()
-            onCloseRequested()
+    var overlayView: PinnedImageRenderView = createOverlayView()
+        private set
+
+    private fun createOverlayView(): PinnedImageRenderView {
+        return PinnedImageRenderView(context).apply {
+            this.bitmap = this@PinOverlayWindowController.bitmap
+            this.scaleMode = this@PinOverlayWindowController.scaleMode
+            this.shadowEnabled = runtimeState.shadowEnabled
+            this.cornerRadiusPx = runtimeState.cornerRadiusDp * density
+            onFocusRequested = {
+                onInteracted()
+                onFocusRequested()
+            }
+            onMoveWindow = { dx, dy ->
+                onInteracted()
+                moveBy(dx, dy)
+            }
+            onScaleGestureStart = { focusX, focusY ->
+                onInteracted()
+                beginScaleGesture(focusX, focusY)
+            }
+            onScaleGesture = { scaleFactorX, scaleFactorY, focusX, focusY ->
+                onInteracted()
+                applyScaleGesture(scaleFactorX, scaleFactorY, focusX, focusY)
+            }
+            onScaleGestureEnd = {
+                endScaleGesture()
+            }
+            onDragResize = { mode, dx, dy ->
+                onInteracted()
+                applyDragResize(mode, dx, dy)
+            }
+            onLongPress = {
+                onInteracted()
+                onEditRequested()
+            }
+            onDoubleTap = {
+                onInteracted()
+                onCloseRequested()
+            }
         }
     }
 
@@ -156,7 +162,9 @@ class PinOverlayWindowController(
         attached = false
         shakeAnimator?.cancel()
         shakeAnimator = null
+        layoutUpdateScheduled = false
         overlayView.removeCallbacks(layoutUpdateRunnable)
+        detachAllRetiringViews()
         detachWithoutRecycle()
         bitmap.recycle()
     }
@@ -183,14 +191,75 @@ class PinOverlayWindowController(
     }
 
     fun bringToFront() {
-        try {
-            windowManager.removeViewImmediate(overlayView)
-            windowManager.addView(overlayView, overlayParams)
-            attached = true
-        } catch (_: Exception) {
+        if (bitmap.isRecycled) {
+            return
         }
+        val oldView = overlayView
+        oldView.removeCallbacks(layoutUpdateRunnable)
+        layoutUpdateScheduled = false
         visible = true
-        overlayView.visibility = View.VISIBLE
+
+        if (!attached || !oldView.isAttachedToWindow) {
+            oldView.visibility = View.VISIBLE
+            try {
+                windowManager.addView(oldView, overlayParams)
+                attached = true
+            } catch (_: Exception) {
+            }
+            return
+        }
+
+        // 双缓冲无缝换窗：先在最顶层挂载共享同一 Bitmap 的新窗口，
+        // 待新窗口完成首帧绘制提交后再静默摘掉底层旧窗口，彻底消除置顶闪烁。
+        val nextView = createOverlayView().apply {
+            visibility = View.VISIBLE
+        }
+        try {
+            windowManager.addView(nextView, overlayParams)
+            overlayView = nextView
+            attached = true
+            retiringViews.add(oldView)
+            nextView.postOnAnimation {
+                nextView.postOnAnimation {
+                    removeRetiringView(oldView)
+                }
+            }
+        } catch (_: Exception) {
+            oldView.visibility = View.VISIBLE
+        }
+    }
+
+    private fun removeRetiringView(view: View) {
+        if (!retiringViews.remove(view)) {
+            return
+        }
+        try {
+            if (view.isAttachedToWindow) {
+                windowManager.removeViewImmediate(view)
+            }
+        } catch (_: Exception) {
+            try {
+                windowManager.removeView(view)
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun detachAllRetiringViews() {
+        val snapshot = retiringViews.toList()
+        retiringViews.clear()
+        snapshot.forEach { view ->
+            try {
+                if (view.isAttachedToWindow) {
+                    windowManager.removeViewImmediate(view)
+                }
+            } catch (_: Exception) {
+                try {
+                    windowManager.removeView(view)
+                } catch (_: Exception) {
+                }
+            }
+        }
     }
 
     fun matches(imageUri: String, annotationSessionId: String?): Boolean {
