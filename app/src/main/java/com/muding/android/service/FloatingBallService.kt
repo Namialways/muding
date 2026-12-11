@@ -22,6 +22,8 @@ import android.view.View
 import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
 import android.widget.Toast
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -173,6 +175,7 @@ class FloatingBallService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         }
     )
     private val floatingMenuExpanded = mutableStateOf(false)
+    private val floatingBallHalfHidden = mutableStateOf(false)
     private val floatingBallX = mutableIntStateOf(0)
     private val floatingBallY = mutableIntStateOf(0)
     private val captureLaunchController = FloatingBallCaptureLaunchController()
@@ -320,7 +323,8 @@ class FloatingBallService : Service(), LifecycleOwner, SavedStateRegistryOwner {
                 @Suppress("DEPRECATION")
                 WindowManager.LayoutParams.TYPE_PHONE
             },
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
@@ -353,11 +357,13 @@ class FloatingBallService : Service(), LifecycleOwner, SavedStateRegistryOwner {
                     FloatingBallContent(
                         appearance = appearance,
                         isExpanded = floatingMenuExpanded.value,
+                        isHalfHidden = floatingBallHalfHidden.value,
                         onExpandedChange = { setFloatingMenuExpanded(it) },
                         onClickAction = { startConfiguredClickAction() },
                         onInteraction = { markFloatingBallHintSeen() },
                         onPositionChange = { dx, dy ->
                             cancelSnap()
+                            floatingBallHalfHidden.value = false
                             val display = windowManager.defaultDisplay
                             val size = Point()
                             display.getRealSize(size)
@@ -394,7 +400,10 @@ class FloatingBallService : Service(), LifecycleOwner, SavedStateRegistryOwner {
 
         try {
             windowManager.addView(view, params)
-            view.post { showFloatingHintIfNeeded() }
+            view.post {
+                showFloatingHintIfNeeded()
+                scheduleSnapToEdge(params)
+            }
         } catch (e: Exception) {
             e.printStackTrace()
         }
@@ -827,9 +836,16 @@ class FloatingBallService : Service(), LifecycleOwner, SavedStateRegistryOwner {
                 projectionSessionTimeoutController.recordActivity()
             }
             setFloatingMenuExpanded(false)
+            floatingBallHalfHidden.value = false
             floatingView?.visibility = View.VISIBLE
             floatingBallParams?.let { params ->
-                params.x = floatingBallX.intValue
+                val display = windowManager.defaultDisplay
+                val size = Point()
+                display.getRealSize(size)
+                val maxVisibleX = (size.x - loadFloatingBallAppearance().dragBoundPx).coerceAtLeast(0)
+                val visibleX = floatingBallX.intValue.coerceIn(0, maxVisibleX)
+                floatingBallX.intValue = visibleX
+                params.x = visibleX
                 params.y = floatingBallY.intValue
                 try {
                     floatingView?.let { view ->
@@ -1010,12 +1026,31 @@ class FloatingBallService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         }
         if (expanded) {
             cancelSnap()
+            floatingBallHalfHidden.value = false
+            floatingBallParams?.let { params ->
+                val display = windowManager.defaultDisplay
+                val size = Point()
+                display.getRealSize(size)
+                val maxVisibleX = (size.x - loadFloatingBallAppearance().dragBoundPx).coerceAtLeast(0)
+                val clampedX = params.x.coerceIn(0, maxVisibleX)
+                if (params.x != clampedX) {
+                    params.x = clampedX
+                    floatingBallX.intValue = clampedX
+                    try {
+                        floatingView?.let { view -> windowManager.updateViewLayout(view, params) }
+                    } catch (_: Exception) {
+                    }
+                }
+            }
         }
         floatingMenuExpanded.value = expanded
         if (expanded) {
             showFloatingMenuOverlay()
         } else {
             dismissFloatingMenuOverlay()
+            if (floatingView?.visibility == View.VISIBLE) {
+                floatingBallParams?.let { scheduleSnapToEdge(it) }
+            }
         }
     }
 
@@ -1219,7 +1254,13 @@ class FloatingBallService : Service(), LifecycleOwner, SavedStateRegistryOwner {
     }
 
     private fun createNotification(): Notification {
-        val intent = Intent(this, MainActivity::class.java)
+        val intent = Intent(this, MainActivity::class.java).apply {
+            addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP
+            )
+        }
         val pendingIntent = PendingIntent.getActivity(
             this,
             0,
@@ -1243,7 +1284,7 @@ class FloatingBallService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         cancelSnap()
         val runnable = Runnable { animateToEdge(params) }
         snapRunnable = runnable
-        mainHandler.postDelayed(runnable, 2500)
+        mainHandler.postDelayed(runnable, FloatingBallInitialPositioning.IDLE_DOCK_DELAY_MS)
     }
 
     private fun cancelSnap() {
@@ -1266,7 +1307,12 @@ class FloatingBallService : Service(), LifecycleOwner, SavedStateRegistryOwner {
             ?: params.width.takeIf { it > 0 }
             ?: loadFloatingBallAppearance().dragBoundPx)
         val currentX = params.x
-        val targetX = if (currentX < (screenWidth - viewWidth) / 2) 0 else screenWidth - viewWidth
+        val targetX = FloatingBallInitialPositioning.resolveDockedHalfHiddenX(
+            currentX = currentX,
+            screenWidth = screenWidth,
+            ballWidthPx = viewWidth
+        )
+        floatingBallHalfHidden.value = true
 
         snapAnimator = ValueAnimator.ofInt(currentX, targetX).apply {
             duration = 300
@@ -1406,6 +1452,7 @@ class FloatingBallService : Service(), LifecycleOwner, SavedStateRegistryOwner {
 private fun FloatingBallContent(
     appearance: FloatingBallAppearance,
     isExpanded: Boolean,
+    isHalfHidden: Boolean,
     onExpandedChange: (Boolean) -> Unit,
     onClickAction: () -> Unit,
     onInteraction: () -> Unit,
@@ -1430,6 +1477,7 @@ private fun FloatingBallContent(
     ) {
         FloatingBall(
             appearance = appearance,
+            isHalfHidden = isHalfHidden,
             onLongClick = {
                 onInteraction()
                 onExpandedChange(!isExpanded)
@@ -1450,6 +1498,7 @@ private fun FloatingBallContent(
 @OptIn(ExperimentalFoundationApi::class)
 private fun FloatingBall(
     appearance: FloatingBallAppearance,
+    isHalfHidden: Boolean,
     onLongClick: () -> Unit,
     onClick: () -> Unit
 ) {
@@ -1461,6 +1510,14 @@ private fun FloatingBall(
     val showCustomImage = appearance.appearanceMode == FloatingBallAppearanceMode.CUSTOM_IMAGE &&
         !appearance.customImageUri.isNullOrBlank() &&
         !imageFailed
+    val animatedAlpha by animateFloatAsState(
+        targetValue = FloatingBallInitialPositioning.resolveDockedOpacity(
+            baseOpacity = appearance.opacity,
+            isHalfHidden = isHalfHidden
+        ),
+        animationSpec = tween(durationMillis = 260),
+        label = "floating_ball_dock_alpha"
+    )
     Surface(
         modifier = Modifier
             .size(appearance.sizeDp.dp)
@@ -1478,7 +1535,7 @@ private fun FloatingBall(
             modifier = Modifier
                 .fillMaxSize()
                 .clip(CircleShape)
-                .alpha(appearance.opacity),
+                .alpha(animatedAlpha),
             contentAlignment = Alignment.Center
         ) {
             if (showCustomImage) {
