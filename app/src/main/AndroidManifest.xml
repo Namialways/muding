@@ -47,6 +47,7 @@
             android:excludeFromRecents="true"
             android:exported="false"
             android:noHistory="true"
+            android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
         <activity
@@ -76,7 +77,9 @@
 
         <activity
             android:name=".presentation.source.ClipboardTextPinActivity"
+            android:excludeFromRecents="true"
             android:exported="false"
+            android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
         <activity
@@ -92,7 +95,10 @@
         <!-- Transparent activity used to request MediaProjection permission -->
         <activity
             android:name=".service.ScreenshotPermissionActivity"
+            android:excludeFromRecents="true"
             android:exported="false"
+            android:finishOnTaskLaunch="true"
+            android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
         <!-- Floating Ball Service -->

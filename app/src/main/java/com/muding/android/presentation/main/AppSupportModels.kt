@@ -1,5 +1,7 @@
 package com.muding.android.presentation.main
 
+import android.os.Build
+import com.muding.android.domain.usecase.DiagnosticEventLogger
 import com.muding.android.feature.update.AppUpdateResult
 import com.muding.android.feature.update.GitHubReleaseAsset
 
@@ -112,14 +114,26 @@ fun buildDiagnosticLogContent(
     appVersionName: String,
     permissionState: PermissionSupportUiState,
     updateState: UpdateCheckUiState,
-    snapshot: MainScreenSnapshot
+    snapshot: MainScreenSnapshot,
+    floatingBallRunning: Boolean? = null,
+    floatingBallRuntimeSummary: String? = null,
+    recentEvents: List<String> = DiagnosticEventLogger.snapshotLines()
 ): String {
     return buildString {
         appendLine("Muding Diagnostic Log")
         appendLine("Version: $appVersionName")
+        appendLine("Device: ${Build.MANUFACTURER.orEmpty()} ${Build.BRAND.orEmpty()} ${Build.MODEL.orEmpty()}".trim())
+        appendLine("Android SDK: ${Build.VERSION.SDK_INT} (${Build.VERSION.RELEASE.orEmpty()})")
+        appendLine("ROM Display: ${Build.DISPLAY.orEmpty()}")
         appendLine("Overlay permission: ${permissionState.overlayStatusLabel}")
         appendLine("Notification permission: ${permissionState.notificationStatusLabel}")
         appendLine("Screenshot permission: ${permissionState.screenshotStatusLabel}")
+        floatingBallRunning?.let {
+            appendLine("Floating ball running: $it")
+        }
+        if (!floatingBallRuntimeSummary.isNullOrBlank()) {
+            appendLine("Floating ball runtime: $floatingBallRuntimeSummary")
+        }
         appendLine("Update state: ${updateState.message}")
         appendLine("Session files: ${snapshot.sessionFileCount}")
         appendLine("Recent closed pins: ${snapshot.recentClosedPinCount}")
@@ -127,5 +141,12 @@ fun buildDiagnosticLogContent(
         appendLine("Image cache: ${formatFileSize(snapshot.runtimeStorage.imageCacheBytes)}")
         appendLine("Work records: ${formatFileSize(snapshot.runtimeStorage.recordBytes)}")
         appendLine("Total storage: ${formatFileSize(snapshot.runtimeStorage.totalBytes)}")
+        appendLine()
+        appendLine("--- Runtime Events (${recentEvents.size}) ---")
+        if (recentEvents.isEmpty()) {
+            appendLine("(no events recorded yet)")
+        } else {
+            recentEvents.forEach { appendLine(it) }
+        }
     }
 }

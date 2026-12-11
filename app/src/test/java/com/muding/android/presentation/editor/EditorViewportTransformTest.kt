@@ -69,4 +69,67 @@ class EditorViewportTransformTest {
         assertEquals(Offset.Zero, state.offset)
         assertEquals(0f, state.rotation, 0.001f)
     }
+
+    @Test
+    fun `stageToCanvasOffset and canvasToStageOffset form exact bijection under zoom pan and rotation`() {
+        val stageCenter = Offset(540f, 890f)
+        val canvasWidth = 960f
+        val canvasHeight = 720f
+        val scale = 2.4f
+        val offset = Offset(135f, -210f)
+        val rotation = 37f
+
+        val originalCanvasPoints = listOf(
+            Offset(0f, 0f),
+            Offset(480f, 360f),
+            Offset(960f, 720f),
+            Offset(120f, 640f),
+            Offset(-80f, 820f) // 延伸到全屏留白区的点也保持严格线性逆映射
+        )
+
+        for (pt in originalCanvasPoints) {
+            val onStage = canvasToStageOffset(
+                canvasPoint = pt,
+                stageCenter = stageCenter,
+                canvasWidthPx = canvasWidth,
+                canvasHeightPx = canvasHeight,
+                scale = scale,
+                offset = offset,
+                rotationDegrees = rotation
+            )
+            val mappedBack = stageToCanvasOffset(
+                stagePoint = onStage,
+                stageCenter = stageCenter,
+                canvasWidthPx = canvasWidth,
+                canvasHeightPx = canvasHeight,
+                scale = scale,
+                offset = offset,
+                rotationDegrees = rotation
+            )
+            assertEquals(pt.x, mappedBack.x, 0.02f)
+            assertEquals(pt.y, mappedBack.y, 0.02f)
+        }
+    }
+
+    @Test
+    fun `stageToCanvasDelta matches difference between two transformed stage points`() {
+        val stageCenter = Offset(540f, 960f)
+        val scale = 1.85f
+        val offset = Offset(-90f, 140f)
+        val rotation = -90f
+
+        val stageA = Offset(300f, 500f)
+        val stageB = Offset(485f, 740f)
+        val canvasA = stageToCanvasOffset(stageA, stageCenter, 800f, 600f, scale, offset, rotation)
+        val canvasB = stageToCanvasOffset(stageB, stageCenter, 800f, 600f, scale, offset, rotation)
+        val expectedDelta = canvasB - canvasA
+
+        val computedDelta = stageToCanvasDelta(
+            stageDelta = stageB - stageA,
+            scale = scale,
+            rotationDegrees = rotation
+        )
+        assertEquals(expectedDelta.x, computedDelta.x, 0.02f)
+        assertEquals(expectedDelta.y, computedDelta.y, 0.02f)
+    }
 }

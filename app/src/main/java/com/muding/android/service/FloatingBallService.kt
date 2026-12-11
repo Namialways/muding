@@ -2,6 +2,7 @@ package com.muding.android.service
 
 import android.animation.ValueAnimator
 import android.app.Activity
+import android.app.ActivityOptions
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -14,6 +15,7 @@ import android.graphics.Bitmap
 import android.graphics.PixelFormat
 import android.graphics.Point
 import android.os.Build
+import android.os.Bundle
 import android.os.IBinder
 import android.view.Gravity
 import android.view.View
@@ -89,11 +91,12 @@ import com.muding.android.core.model.PinSourceType
 import com.muding.android.data.repository.RecentPinRepository
 import com.muding.android.data.settings.AppSettingsRepository
 import com.muding.android.data.settings.OnboardingGuideProgress
+import com.muding.android.domain.usecase.CaptureResultAction
+import com.muding.android.domain.usecase.DiagnosticEventLogger
 import com.muding.android.domain.usecase.FloatingBallAppearanceMode
 import com.muding.android.domain.usecase.FloatingBallClickAction
 import com.muding.android.domain.usecase.FloatingBallTheme
 import com.muding.android.domain.usecase.ScreenshotManager
-import com.muding.android.domain.usecase.CaptureResultAction
 import com.muding.android.feature.capture.CaptureDispatchRequest
 import com.muding.android.feature.capture.CaptureFlowCoordinator
 import com.muding.android.feature.onboarding.OnboardingGuideState
@@ -175,6 +178,8 @@ class FloatingBallService : Service(), LifecycleOwner, SavedStateRegistryOwner {
     private val captureLaunchController = FloatingBallCaptureLaunchController()
     private var pendingCaptureMode: CaptureEntryMode = CaptureEntryMode.PIN
     private var projectionForegroundActive: Boolean = false
+    private var activePermissionLaunchToken: Long = 0L
+    private var permissionLaunchWatchdog: Runnable? = null
     private var onboardingGuideState = OnboardingGuideState.fromProgress(
         OnboardingGuideProgress(
             hasSeenHomeGuide = false,
@@ -205,6 +210,7 @@ class FloatingBallService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         showFloatingBall()
         activeInstance = this
         _isRunningFlow.value = floatingView != null
+        DiagnosticEventLogger.record(DIAG_TAG, "onCreate: floatingViewAttached=${floatingView != null}")
 
         lifecycleRegistry.currentState = Lifecycle.State.STARTED
         lifecycleRegistry.currentState = Lifecycle.State.RESUMED
@@ -240,6 +246,11 @@ class FloatingBallService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         resultData: Intent?,
         captureAfterPermission: Boolean
     ) {
+        cancelPermissionLaunchWatchdog()
+        DiagnosticEventLogger.record(
+            DIAG_TAG,
+            "handlePermissionResult: resultCode=$resultCode, hasData=${resultData != null}, captureAfterPermission=$captureAfterPermission"
+        )
         if (resultCode == Activity.RESULT_OK && resultData != null) {
             val captureDecision = if (captureAfterPermission) {
                 when (val decision = captureLaunchController.onPermissionGranted()) {
@@ -270,12 +281,17 @@ class FloatingBallService : Service(), LifecycleOwner, SavedStateRegistryOwner {
                 projectionForegroundActive = true
                 screenshotManager.initMediaProjection(resultCode, resultData)
                 projectionSessionTimeoutController.startSession()
+                DiagnosticEventLogger.record(DIAG_TAG, "MediaProjection initialized, starting capture")
                 captureAndShowCropOverlay(
                     startDelayMs = captureDecision.startDelayMs,
                     dropFirstFrame = captureDecision.dropFirstFrame
                 )
             } catch (e: Exception) {
                 e.printStackTrace()
+                DiagnosticEventLogger.record(
+                    DIAG_TAG,
+                    "initMediaProjection failed: ${e.javaClass.simpleName}: ${e.message}"
+                )
                 pendingCaptureMode = CaptureEntryMode.PIN
                 captureLaunchController.onCaptureFailed()
                 releaseProjectionSession()
@@ -285,6 +301,7 @@ class FloatingBallService : Service(), LifecycleOwner, SavedStateRegistryOwner {
             pendingCaptureMode = CaptureEntryMode.PIN
             captureLaunchController.onPermissionDenied()
             floatingView?.visibility = View.VISIBLE
+            DiagnosticEventLogger.record(DIAG_TAG, "Permission denied/canceled -> unlocked controller")
         }
     }
 
@@ -418,27 +435,54 @@ class FloatingBallService : Service(), LifecycleOwner, SavedStateRegistryOwner {
 
     private fun handleScreenshot() {
         setFloatingMenuExpanded(false)
-        when (val decision = captureLaunchController.requestCapture(screenshotManager.hasActiveProjection())) {
-            FloatingBallCaptureLaunchController.Decision.Ignore -> return
+        val hasProjection = screenshotManager.hasActiveProjection()
+        val wasPending = captureLaunchController.hasPendingLaunch()
+        when (val decision = captureLaunchController.requestCapture(hasProjection)) {
+            FloatingBallCaptureLaunchController.Decision.Ignore -> {
+                DiagnosticEventLogger.record(
+                    DIAG_TAG,
+                    "handleScreenshot IGNORED (wasPending=$wasPending, hasProjection=$hasProjection, mode=$pendingCaptureMode)"
+                )
+                return
+            }
+
             FloatingBallCaptureLaunchController.Decision.RequestPermission -> {
+                cancelPermissionLaunchWatchdog()
+                val token = System.currentTimeMillis()
+                activePermissionLaunchToken = token
                 val intent = Intent(this, ScreenshotPermissionActivity::class.java).apply {
                     addFlags(
                         Intent.FLAG_ACTIVITY_NEW_TASK or
+                            Intent.FLAG_ACTIVITY_CLEAR_TASK or
                             Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS or
                             Intent.FLAG_ACTIVITY_NO_ANIMATION
                     )
+                    putExtra(ScreenshotPermissionActivity.EXTRA_LAUNCH_TOKEN, token)
                 }
-                try {
-                    startActivity(intent)
-                } catch (e: Exception) {
-                    e.printStackTrace()
+                DiagnosticEventLogger.record(
+                    DIAG_TAG,
+                    "requesting permission activity (token=$token, mode=$pendingCaptureMode)"
+                )
+                val launched = launchActivityFromOverlay(
+                    intent = intent,
+                    requestCode = REQUEST_CODE_SCREENSHOT_PERMISSION,
+                    label = "ScreenshotPermissionActivity"
+                )
+                if (!launched) {
+                    activePermissionLaunchToken = 0L
                     pendingCaptureMode = CaptureEntryMode.PIN
                     captureLaunchController.onCaptureFailed()
                     restoreFloatingBall()
+                    return
                 }
+                schedulePermissionLaunchWatchdog(token)
             }
 
             is FloatingBallCaptureLaunchController.Decision.StartCapture -> {
+                DiagnosticEventLogger.record(
+                    DIAG_TAG,
+                    "starting direct capture with active projection (mode=$pendingCaptureMode, delay=${decision.startDelayMs})"
+                )
                 projectionSessionTimeoutController.recordActivity()
                 floatingView?.visibility = View.GONE
                 captureAndShowCropOverlay(
@@ -447,6 +491,86 @@ class FloatingBallService : Service(), LifecycleOwner, SavedStateRegistryOwner {
                 )
             }
         }
+    }
+
+    private fun launchActivityFromOverlay(
+        intent: Intent,
+        requestCode: Int,
+        label: String
+    ): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            val pendingIntentResult = runCatching {
+                val options = ActivityOptions.makeBasic()
+                    .setPendingIntentBackgroundActivityStartMode(
+                        ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
+                    )
+                    .toBundle()
+                val pendingIntent = PendingIntent.getActivity(
+                    this,
+                    requestCode,
+                    intent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                pendingIntent.send(this, 0, null, null, null, null, options)
+            }
+            if (pendingIntentResult.isSuccess) {
+                DiagnosticEventLogger.record(DIAG_TAG, "launched $label via API34+ BAL PendingIntent")
+                return true
+            }
+            DiagnosticEventLogger.record(
+                DIAG_TAG,
+                "PendingIntent launch for $label failed (${pendingIntentResult.exceptionOrNull()?.message}), falling back to startActivity"
+            )
+        }
+        return try {
+            startActivity(intent)
+            DiagnosticEventLogger.record(DIAG_TAG, "launched $label via startActivity")
+            true
+        } catch (e: Exception) {
+            e.printStackTrace()
+            DiagnosticEventLogger.record(
+                DIAG_TAG,
+                "startActivity($label) threw ${e.javaClass.simpleName}: ${e.message}"
+            )
+            false
+        }
+    }
+
+    private fun schedulePermissionLaunchWatchdog(token: Long) {
+        val watchdog = Runnable {
+            if (activePermissionLaunchToken != token) {
+                return@Runnable
+            }
+            activePermissionLaunchToken = 0L
+            permissionLaunchWatchdog = null
+            pendingCaptureMode = CaptureEntryMode.PIN
+            captureLaunchController.onCaptureFailed()
+            restoreFloatingBall()
+            DiagnosticEventLogger.record(
+                DIAG_TAG,
+                "WATCHDOG_TIMEOUT: ScreenshotPermissionActivity did not reach onCreate within ${PERMISSION_LAUNCH_WATCHDOG_MS}ms (token=$token). Blocked by system/ROM background activity policy."
+            )
+            Toast.makeText(
+                this,
+                "截图授权弹窗被系统拦截，请在系统设置开启幕钉「后台弹出界面」权限",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+        permissionLaunchWatchdog = watchdog
+        mainHandler.postDelayed(watchdog, PERMISSION_LAUNCH_WATCHDOG_MS)
+    }
+
+    private fun cancelPermissionLaunchWatchdog() {
+        activePermissionLaunchToken = 0L
+        permissionLaunchWatchdog?.let { mainHandler.removeCallbacks(it) }
+        permissionLaunchWatchdog = null
+    }
+
+    private fun onPermissionActivityCreatedInternal(token: Long) {
+        if (token == 0L || activePermissionLaunchToken == token) {
+            cancelPermissionLaunchWatchdog()
+        }
+        DiagnosticEventLogger.record(DIAG_TAG, "PermissionActivity onCreate confirmed (token=$token)")
     }
 
     private fun startStandardScreenshot() {
@@ -465,7 +589,9 @@ class FloatingBallService : Service(), LifecycleOwner, SavedStateRegistryOwner {
     }
 
     private fun startConfiguredClickAction() {
-        when (settingsRepository.getFloatingBallClickAction()) {
+        val action = settingsRepository.getFloatingBallClickAction()
+        DiagnosticEventLogger.record(DIAG_TAG, "ballClick -> action=$action")
+        when (action) {
             FloatingBallClickAction.SCREENSHOT -> startStandardScreenshot()
             FloatingBallClickAction.OCR -> startScreenshotOcr()
             FloatingBallClickAction.TRANSLATE -> startScreenshotTranslation()
@@ -532,11 +658,19 @@ class FloatingBallService : Service(), LifecycleOwner, SavedStateRegistryOwner {
                     startDelayMs = startDelayMs,
                     dropFirstFrame = dropFirstFrame
                 )
+                DiagnosticEventLogger.record(
+                    DIAG_TAG,
+                    "captureScreen succeeded (${bitmap.width}x${bitmap.height})"
+                )
                 showCropOverlay(bitmap)
                 captureLaunchController.onCaptureUiShown()
                 projectionSessionTimeoutController.recordActivity()
             } catch (e: Exception) {
                 e.printStackTrace()
+                DiagnosticEventLogger.record(
+                    DIAG_TAG,
+                    "captureScreen failed: ${e.javaClass.simpleName}: ${e.message}"
+                )
                 pendingCaptureMode = CaptureEntryMode.PIN
                 captureLaunchController.onCaptureFailed()
                 releaseProjectionSession()
@@ -1156,6 +1290,8 @@ class FloatingBallService : Service(), LifecycleOwner, SavedStateRegistryOwner {
     }
 
     override fun onDestroy() {
+        DiagnosticEventLogger.record(DIAG_TAG, "onDestroy")
+        cancelPermissionLaunchWatchdog()
         persistFloatingBallPosition()
         releaseProjectionSession()
         super.onDestroy()
@@ -1183,14 +1319,39 @@ class FloatingBallService : Service(), LifecycleOwner, SavedStateRegistryOwner {
     }
 
     companion object {
+        private const val DIAG_TAG = "FloatingBallService"
         private const val CHANNEL_ID = "floating_ball_service"
         private const val NOTIFICATION_ID = 1
+        private const val REQUEST_CODE_SCREENSHOT_PERMISSION = 1001
+        private const val PERMISSION_LAUNCH_WATCHDOG_MS = 1_500L
 
         @Volatile
         private var activeInstance: FloatingBallService? = null
 
         private val _isRunningFlow = MutableStateFlow(false)
         val isRunningFlow: StateFlow<Boolean> = _isRunningFlow.asStateFlow()
+
+        internal fun notifyPermissionActivityCreated(token: Long) {
+            val service = activeInstance ?: return
+            if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+                service.onPermissionActivityCreatedInternal(token)
+            } else {
+                service.mainHandler.post {
+                    service.onPermissionActivityCreatedInternal(token)
+                }
+            }
+        }
+
+        internal fun describeRuntimeState(): String {
+            val service = activeInstance
+                ?: return "activeInstance=null"
+            return "ballAttached=${service.floatingView != null}, " +
+                "ballVisibility=${service.floatingView?.visibility}, " +
+                "menuExpanded=${service.floatingMenuExpanded.value}, " +
+                "hasProjection=${service.screenshotManager.hasActiveProjection()}, " +
+                "fgActive=${service.projectionForegroundActive}, " +
+                "pendingLaunch=${service.captureLaunchController.hasPendingLaunch()}"
+        }
 
         internal fun dispatchPermissionResult(
             resultCode: Int,

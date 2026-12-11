@@ -96,7 +96,7 @@ internal fun snapViewportRotationIfClose(
     }
 }
 
-private fun rotateViewportOffset(offset: Offset, degrees: Float): Offset {
+internal fun rotateViewportOffset(offset: Offset, degrees: Float): Offset {
     if (degrees == 0f) return offset
     val radians = Math.toRadians(degrees.toDouble())
     val cosA = cos(radians).toFloat()
@@ -105,4 +105,43 @@ private fun rotateViewportOffset(offset: Offset, degrees: Float): Offset {
         x = offset.x * cosA - offset.y * sinA,
         y = offset.x * sinA + offset.y * cosA
     )
+}
+
+internal fun stageToCanvasOffset(
+    stagePoint: Offset,
+    stageCenter: Offset,
+    canvasWidthPx: Float,
+    canvasHeightPx: Float,
+    scale: Float,
+    offset: Offset,
+    rotationDegrees: Float
+): Offset {
+    val safeScale = scale.coerceAtLeast(0.01f)
+    val relativeToTransformedCenter = stagePoint - stageCenter - offset
+    val unrotated = rotateViewportOffset(relativeToTransformedCenter, -rotationDegrees)
+    val unscaled = unrotated / safeScale
+    return unscaled + Offset(canvasWidthPx / 2f, canvasHeightPx / 2f)
+}
+
+internal fun canvasToStageOffset(
+    canvasPoint: Offset,
+    stageCenter: Offset,
+    canvasWidthPx: Float,
+    canvasHeightPx: Float,
+    scale: Float,
+    offset: Offset,
+    rotationDegrees: Float
+): Offset {
+    val centered = (canvasPoint - Offset(canvasWidthPx / 2f, canvasHeightPx / 2f)) * scale
+    val rotated = rotateViewportOffset(centered, rotationDegrees)
+    return stageCenter + offset + rotated
+}
+
+internal fun stageToCanvasDelta(
+    stageDelta: Offset,
+    scale: Float,
+    rotationDegrees: Float
+): Offset {
+    val safeScale = scale.coerceAtLeast(0.01f)
+    return rotateViewportOffset(stageDelta, -rotationDegrees) / safeScale
 }

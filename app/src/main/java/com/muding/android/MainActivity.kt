@@ -475,7 +475,9 @@ class MainActivity : ComponentActivity() {
                 appVersionName = appVersionName(),
                 permissionState = permissionState,
                 updateState = updateState,
-                snapshot = snapshot
+                snapshot = snapshot,
+                floatingBallRunning = FloatingBallService.isRunningFlow.value,
+                floatingBallRuntimeSummary = FloatingBallService.describeRuntimeState()
             )
             diagnosticLogExporter.share(content)
         } catch (e: Exception) {

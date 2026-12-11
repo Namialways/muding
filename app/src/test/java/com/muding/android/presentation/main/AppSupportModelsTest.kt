@@ -1,5 +1,6 @@
 package com.muding.android.presentation.main
 
+import com.muding.android.domain.usecase.DiagnosticEventLogger
 import com.muding.android.domain.usecase.RuntimeStorageSnapshot
 import com.muding.android.feature.update.AppUpdateResult
 import com.muding.android.feature.update.GitHubReleaseAsset
@@ -98,5 +99,27 @@ class AppSupportModelsTest {
         assertTrue(content.contains("Notification permission: 建议开启"))
         assertTrue(content.contains("Image cache: 3.0 KB"))
         assertTrue(content.contains("Work records: 768 B"))
+    }
+
+    @Test
+    fun `diagnostic log exports runtime floating ball state and recorded events`() {
+        DiagnosticEventLogger.clear()
+        DiagnosticEventLogger.record("FloatingBallService", "ballClick -> action=SCREENSHOT", nowMs = 1_700_000_000_000L)
+        DiagnosticEventLogger.record("PermissionActivity", "onActivityResult: resultCode=0, hasData=false", nowMs = 1_700_000_001_000L)
+
+        val content = buildDiagnosticLogContent(
+            appVersionName = "1.1.4",
+            permissionState = PermissionSupportUiState.from(overlayPermissionGranted = true),
+            updateState = UpdateCheckUiState.idle(currentVersionName = "1.1.4"),
+            snapshot = MainScreenSnapshot.empty(),
+            floatingBallRunning = true,
+            floatingBallRuntimeSummary = "ballAttached=true, pendingLaunch=false"
+        )
+
+        assertTrue(content.contains("Floating ball running: true"))
+        assertTrue(content.contains("ballAttached=true, pendingLaunch=false"))
+        assertTrue(content.contains("[FloatingBallService] ballClick -> action=SCREENSHOT"))
+        assertTrue(content.contains("[PermissionActivity] onActivityResult: resultCode=0, hasData=false"))
+        DiagnosticEventLogger.clear()
     }
 }
