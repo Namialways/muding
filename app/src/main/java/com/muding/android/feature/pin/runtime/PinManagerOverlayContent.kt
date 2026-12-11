@@ -18,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FlipToFront
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.FilledIconButton
@@ -40,9 +41,11 @@ import androidx.compose.ui.unit.dp
 fun PinManagerContent(
     refreshToken: Int,
     overlays: List<PinOverlaySnapshot>,
+    hasRecentClosedPin: Boolean = false,
     onShowAll: () -> Unit,
     onHideAll: () -> Unit,
     onCloseAll: () -> Unit,
+    onRestoreLastClosed: () -> Unit = {},
     onCloseManager: () -> Unit,
     onToggleVisible: (String) -> Unit,
     onSaveOne: (String) -> Unit,
@@ -233,6 +236,23 @@ fun PinManagerContent(
                             }
                         }
                     }
+                }
+            }
+
+            if (hasRecentClosedPin) {
+                Spacer(modifier = Modifier.size(12.dp))
+                OutlinedButton(
+                    onClick = onRestoreLastClosed,
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.History,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.size(6.dp))
+                    Text("恢复上次关闭的贴图")
                 }
             }
         }

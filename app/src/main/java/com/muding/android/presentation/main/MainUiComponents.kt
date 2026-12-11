@@ -27,6 +27,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowOutward
 import androidx.compose.material.icons.filled.BrokenImage
 import androidx.compose.material.icons.filled.Camera
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.History
@@ -199,9 +200,9 @@ fun SettingEntryRow(
                 )
             }
             Icon(
-                imageVector = Icons.Default.ArrowOutward,
+                imageVector = Icons.Default.ChevronRight,
                 contentDescription = null,
-                tint = tokens.palette.body
+                tint = tokens.palette.body.copy(alpha = 0.72f)
             )
         }
     }
@@ -248,9 +249,9 @@ fun CompactSettingValueRow(
                 )
             }
             Icon(
-                imageVector = Icons.Default.ArrowOutward,
+                imageVector = Icons.Default.ChevronRight,
                 contentDescription = null,
-                tint = tokens.palette.body
+                tint = tokens.palette.body.copy(alpha = 0.72f)
             )
         }
     }
@@ -836,7 +837,6 @@ fun FloatingBallAppearancePreview(
     customImageUri: String? = null
 ) {
     val colors = floatingBallThemeColors(theme)
-    val tokens = rememberMainUiTokens()
     val context = LocalContext.current
     var imageFailed by remember(appearanceMode, customImageUri) { mutableStateOf(false) }
     val showCustomImage = appearanceMode == FloatingBallAppearanceMode.CUSTOM_IMAGE &&
@@ -850,9 +850,9 @@ fun FloatingBallAppearancePreview(
         Surface(
             modifier = Modifier.size(sizeDp.dp),
             shape = CircleShape,
-            shadowElevation = tokens.elevations.preview,
-            border = BorderStroke(1.dp, tokens.palette.outline),
-            color = tokens.palette.surfaceStrong
+            shadowElevation = 0.dp,
+            tonalElevation = 0.dp,
+            color = Color.Transparent
         ) {
             Box(
                 modifier = Modifier

@@ -70,4 +70,27 @@ class PinOverlaySizingTest {
         assertEquals(0, position.first)
         assertEquals(0, position.second)
     }
+
+    @Test
+    fun `max scale axes cap large pin smoothly near screen bounds while allowing small pins to zoom in`() {
+        val largePinMax = PinOverlaySizing.resolveMaxScaleAxes(
+            baseContentWidth = 900,
+            baseContentHeight = 1600,
+            screenWidth = 1080,
+            screenHeight = 2400,
+            lockAspect = true
+        )
+        // 1080 * 1.15 / 900 = 1.38
+        assertEquals(1.38f, largePinMax.first, 0.02f)
+        assertEquals(largePinMax.first, largePinMax.second, 0.001f)
+
+        val smallPinMax = PinOverlaySizing.resolveMaxScaleAxes(
+            baseContentWidth = 200,
+            baseContentHeight = 150,
+            screenWidth = 1080,
+            screenHeight = 2400,
+            lockAspect = true
+        )
+        assertEquals(PinOverlayRuntimeState.MAX_SCALE, smallPinMax.first, 0.001f)
+    }
 }

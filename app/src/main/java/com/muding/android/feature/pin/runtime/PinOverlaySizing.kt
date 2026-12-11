@@ -7,6 +7,43 @@ object PinOverlaySizing {
     private const val NEAR_FULLSCREEN_FRACTION = 0.94f
     private const val DISTINCT_INITIAL_WIDTH_FRACTION = 0.82f
     private const val DISTINCT_INITIAL_HEIGHT_FRACTION = 0.78f
+    private const val MAX_OVERLAY_SCREEN_MULTIPLIER = 1.15f
+
+    fun calculateMaxContentSize(
+        screenWidth: Int,
+        screenHeight: Int,
+        minWidth: Int = 1,
+        minHeight: Int = 1
+    ): Pair<Int, Int> {
+        val maxW = (screenWidth.coerceAtLeast(1) * MAX_OVERLAY_SCREEN_MULTIPLIER)
+            .roundToInt()
+            .coerceAtLeast(minWidth)
+        val maxH = (screenHeight.coerceAtLeast(1) * MAX_OVERLAY_SCREEN_MULTIPLIER)
+            .roundToInt()
+            .coerceAtLeast(minHeight)
+        return maxW to maxH
+    }
+
+    fun resolveMaxScaleAxes(
+        baseContentWidth: Int,
+        baseContentHeight: Int,
+        screenWidth: Int,
+        screenHeight: Int,
+        lockAspect: Boolean,
+        absoluteMaxScale: Float = PinOverlayRuntimeState.MAX_SCALE
+    ): Pair<Float, Float> {
+        val (maxW, maxH) = calculateMaxContentSize(screenWidth, screenHeight)
+        val safeBaseW = baseContentWidth.coerceAtLeast(1).toFloat()
+        val safeBaseH = baseContentHeight.coerceAtLeast(1).toFloat()
+        val maxScaleX = (maxW / safeBaseW).coerceIn(1f, absoluteMaxScale)
+        val maxScaleY = (maxH / safeBaseH).coerceIn(1f, absoluteMaxScale)
+        return if (lockAspect) {
+            val uniformMax = minOf(maxScaleX, maxScaleY).coerceAtLeast(1f)
+            uniformMax to uniformMax
+        } else {
+            maxScaleX to maxScaleY
+        }
+    }
 
     fun calculateBaseContentSize(
         bitmapWidth: Int,

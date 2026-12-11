@@ -2,8 +2,10 @@ package com.muding.android.presentation.main
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -12,12 +14,16 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Camera
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Info
@@ -28,6 +34,7 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Divider
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -47,6 +54,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.muding.android.domain.usecase.CaptureResultAction
@@ -55,6 +66,7 @@ import com.muding.android.domain.usecase.FloatingBallClickAction
 import com.muding.android.domain.usecase.FloatingBallTheme
 import com.muding.android.domain.usecase.PinScaleMode
 import com.muding.android.feature.update.GitHubReleaseAsset
+import com.muding.android.presentation.theme.floatingBallThemeColors
 import com.muding.android.presentation.translation.TranslationSettingsPage
 import kotlin.math.roundToInt
 
@@ -191,62 +203,102 @@ private fun SettingsOverviewScreen(
     onOpenSection: (SettingsSection) -> Unit
 ) {
     val tokens = rememberMainUiTokens()
+    val entries = listOf(
+        Triple(
+            Icons.Default.Camera,
+            SettingsSection.CAPTURE_AND_FLOATING,
+            captureSettingsSummary(action = selectedAction, permissionGranted = permissionGranted)
+        ),
+        Triple(
+            Icons.Default.Tune,
+            SettingsSection.PIN_AND_INTERACTION,
+            pinInteractionSettingsSummary(selectedScaleMode)
+        ),
+        Triple(
+            Icons.Default.Translate,
+            SettingsSection.OCR_AND_TRANSLATION,
+            "本地与云翻译"
+        ),
+        Triple(
+            Icons.Default.Storage,
+            SettingsSection.STORAGE_AND_RECORDS,
+            storageSettingsSummary(pinHistoryEnabled)
+        ),
+        Triple(
+            Icons.Default.Info,
+            SettingsSection.ABOUT,
+            "版本、更新与隐私"
+        )
+    )
+
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
             .padding(horizontal = tokens.spacing.pageGutter),
-        verticalArrangement = Arrangement.spacedBy(tokens.spacing.sectionGap),
-        contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp)
+        contentPadding = PaddingValues(top = 8.dp, bottom = 28.dp)
     ) {
         item {
-            SettingEntryRow(
-                icon = Icons.Default.Camera,
-                title = SettingsSection.CAPTURE_AND_FLOATING.title,
-                value = captureSettingsSummary(
-                    action = selectedAction,
-                    permissionGranted = permissionGranted
-                ),
-                onClick = { onOpenSection(SettingsSection.CAPTURE_AND_FLOATING) }
-            )
-        }
-
-        item {
-            SettingEntryRow(
-                icon = Icons.Default.Tune,
-                title = SettingsSection.PIN_AND_INTERACTION.title,
-                value = pinInteractionSettingsSummary(selectedScaleMode),
-                onClick = { onOpenSection(SettingsSection.PIN_AND_INTERACTION) }
-            )
-        }
-
-        item {
-            SettingEntryRow(
-                icon = Icons.Default.Translate,
-                title = SettingsSection.OCR_AND_TRANSLATION.title,
-                value = "本地与云翻译",
-                onClick = { onOpenSection(SettingsSection.OCR_AND_TRANSLATION) }
-            )
-        }
-
-        item {
-            SettingEntryRow(
-                icon = Icons.Default.Storage,
-                title = SettingsSection.STORAGE_AND_RECORDS.title,
-                value = storageSettingsSummary(pinHistoryEnabled),
-                onClick = { onOpenSection(SettingsSection.STORAGE_AND_RECORDS) }
-            )
-        }
-
-        item {
-            SettingEntryRow(
-                icon = Icons.Default.Info,
-                title = SettingsSection.ABOUT.title,
-                value = "版本、更新与隐私",
-                onClick = { onOpenSection(SettingsSection.ABOUT) }
-            )
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(tokens.corners.group),
+                color = tokens.palette.surfaceStrong,
+                border = BorderStroke(1.dp, tokens.palette.outline)
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    entries.forEachIndexed { index, (icon, section, summary) ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onOpenSection(section) }
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Surface(
+                                modifier = Modifier.size(36.dp),
+                                shape = CircleShape,
+                                color = tokens.palette.surfaceAccent
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = icon,
+                                        contentDescription = null,
+                                        tint = tokens.palette.accent,
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                }
+                            }
+                            Text(
+                                text = section.title,
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = tokens.palette.title
+                            )
+                            Text(
+                                text = summary,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = tokens.palette.body,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Icon(
+                                imageVector = Icons.Default.ChevronRight,
+                                contentDescription = null,
+                                tint = tokens.palette.body.copy(alpha = 0.65f),
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        if (index < entries.lastIndex) {
+                            Divider(
+                                modifier = Modifier.padding(start = 64.dp, end = 16.dp),
+                                color = tokens.palette.outline.copy(alpha = 0.5f)
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
-
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -277,28 +329,33 @@ private fun CaptureAndFloatingSettingsSection(
             .fillMaxSize()
             .padding(horizontal = tokens.spacing.pageGutter),
         verticalArrangement = Arrangement.spacedBy(tokens.spacing.sectionGap),
-        contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp)
+        contentPadding = PaddingValues(top = 8.dp, bottom = 28.dp)
     ) {
         item {
-            SettingGroup(title = "截图结果") {
-                CompactSettingValueRow(
-                    title = "截图结果",
-                    value = captureActionLabel(selectedAction),
-                    onClick = { captureActionSheetVisible = true }
-                )
-            }
-        }
-
-        item {
-            SettingGroup(
-                title = "悬浮球点击动作",
-                description = "设置单击悬浮球时优先执行的动作；长按仍然打开快捷菜单。"
+            // 合并为一张无套娃的「快捷行为」分组卡片
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(tokens.corners.group),
+                color = tokens.palette.surfaceStrong,
+                border = BorderStroke(1.dp, tokens.palette.outline)
             ) {
-                CompactSettingValueRow(
-                    title = "点击动作",
-                    value = floatingBallClickActionLabel(selectedFloatingBallClickAction),
-                    onClick = { floatingBallClickActionSheetVisible = true }
-                )
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    SettingsInlineActionRow(
+                        title = "截图后动作",
+                        value = captureActionLabel(selectedAction),
+                        onClick = { captureActionSheetVisible = true }
+                    )
+                    Divider(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        color = tokens.palette.outline.copy(alpha = 0.55f)
+                    )
+                    SettingsInlineActionRow(
+                        title = "单击悬浮球",
+                        subtitle = "长按打开快捷菜单",
+                        value = floatingBallClickActionLabel(selectedFloatingBallClickAction),
+                        onClick = { floatingBallClickActionSheetVisible = true }
+                    )
+                }
             }
         }
 
@@ -313,64 +370,57 @@ private fun CaptureAndFloatingSettingsSection(
             }
 
             SettingGroup(title = "悬浮球外观") {
-                FloatingBallAppearancePreview(
-                    sizeDp = appearanceDraft.previewSizeDp,
-                    opacity = appearanceDraft.previewOpacity,
-                    theme = floatingBallTheme,
-                    appearanceMode = floatingBallAppearanceMode,
-                    customImageUri = floatingBallCustomImageUri
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                // 固定高度柔和预览舞台，拖动大小滑块时下方控件不上下跳动
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(92.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    color = tokens.palette.surfaceMuted.copy(alpha = 0.72f),
+                    border = BorderStroke(1.dp, tokens.palette.outline.copy(alpha = 0.45f))
                 ) {
-                    SelectablePill(
-                        text = "默认样式",
-                        selected = floatingBallAppearanceMode == FloatingBallAppearanceMode.THEME,
-                        onClick = onFloatingBallUseDefaultAppearance
-                    )
-                    SelectablePill(
-                        text = "自定义图片",
-                        selected = floatingBallAppearanceMode == FloatingBallAppearanceMode.CUSTOM_IMAGE,
-                        onClick = onFloatingBallCustomImageModeSelected
-                    )
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        FloatingBallAppearancePreview(
+                            sizeDp = appearanceDraft.previewSizeDp,
+                            opacity = appearanceDraft.previewOpacity,
+                            theme = floatingBallTheme,
+                            appearanceMode = floatingBallAppearanceMode,
+                            customImageUri = floatingBallCustomImageUri
+                        )
+                    }
                 }
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "大小（${appearanceDraft.sizeProgress}/100）",
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                    Slider(
-                        value = appearanceDraft.sizeProgress.toFloat(),
-                        onValueChange = { progress ->
-                            appearanceDraft = appearanceDraft.updateSizeProgress(progress.roundToInt())
-                        },
-                        onValueChangeFinished = {
-                            appearanceDraft.sizeCommitOrNull(floatingBallSizeDp)
-                                ?.let(onFloatingBallSizeChanged)
-                        },
-                        valueRange = 0f..100f,
-                        steps = 99
-                    )
+
+                // 全宽分段切换条
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(999.dp),
+                    color = tokens.palette.surfaceMuted,
+                    border = BorderStroke(1.dp, tokens.palette.outline.copy(alpha = 0.6f))
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        SettingsSegmentedTab(
+                            label = "默认样式",
+                            selected = floatingBallAppearanceMode == FloatingBallAppearanceMode.THEME,
+                            onClick = onFloatingBallUseDefaultAppearance,
+                            modifier = Modifier.weight(1f)
+                        )
+                        SettingsSegmentedTab(
+                            label = "自定义图片",
+                            selected = floatingBallAppearanceMode == FloatingBallAppearanceMode.CUSTOM_IMAGE,
+                            onClick = onFloatingBallCustomImageModeSelected,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "透明度（${appearanceDraft.opacityPercent}%）",
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                    Slider(
-                        value = appearanceDraft.opacityPercent.toFloat(),
-                        onValueChange = { percent ->
-                            appearanceDraft = appearanceDraft.updateOpacityPercent(percent.roundToInt())
-                        },
-                        onValueChangeFinished = {
-                            appearanceDraft.opacityCommitOrNull(floatingBallOpacity)
-                                ?.let(onFloatingBallOpacityChanged)
-                        },
-                        valueRange = 1f..100f,
-                        steps = 98
-                    )
-                }
+
                 if (floatingBallAppearanceMode == FloatingBallAppearanceMode.CUSTOM_IMAGE) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -386,22 +436,87 @@ private fun CaptureAndFloatingSettingsSection(
                             onClick = onFloatingBallUseDefaultAppearance,
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text("恢复默认样式")
+                            Text("恢复默认")
                         }
                     }
                 } else {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         FloatingBallTheme.entries.forEach { theme ->
-                            SelectablePill(
-                                text = floatingBallThemeLabel(theme),
+                            FloatingBallThemeChip(
+                                theme = theme,
                                 selected = floatingBallTheme == theme,
-                                onClick = { onFloatingBallThemeChanged(theme) }
+                                onClick = { onFloatingBallThemeChanged(theme) },
+                                modifier = Modifier.weight(1f)
                             )
                         }
                     }
+                }
+
+                Divider(color = tokens.palette.outline.copy(alpha = 0.45f))
+
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "大小",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = tokens.palette.title
+                        )
+                        Text(
+                            text = "${appearanceDraft.sizeProgress}%",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = tokens.palette.body
+                        )
+                    }
+                    Slider(
+                        value = appearanceDraft.sizeProgress.toFloat(),
+                        onValueChange = { progress ->
+                            appearanceDraft = appearanceDraft.updateSizeProgress(progress.roundToInt())
+                        },
+                        onValueChangeFinished = {
+                            appearanceDraft.sizeCommitOrNull(floatingBallSizeDp)
+                                ?.let(onFloatingBallSizeChanged)
+                        },
+                        valueRange = 0f..100f,
+                        steps = 99
+                    )
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "透明度",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = tokens.palette.title
+                        )
+                        Text(
+                            text = "${appearanceDraft.opacityPercent}%",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = tokens.palette.body
+                        )
+                    }
+                    Slider(
+                        value = appearanceDraft.opacityPercent.toFloat(),
+                        onValueChange = { percent ->
+                            appearanceDraft = appearanceDraft.updateOpacityPercent(percent.roundToInt())
+                        },
+                        onValueChangeFinished = {
+                            appearanceDraft.opacityCommitOrNull(floatingBallOpacity)
+                                ?.let(onFloatingBallOpacityChanged)
+                        },
+                        valueRange = 1f..100f,
+                        steps = 98
+                    )
                 }
             }
         }
@@ -509,19 +624,44 @@ private fun PinAndInteractionSettingsSection(
             .fillMaxSize()
             .padding(horizontal = tokens.spacing.pageGutter),
         verticalArrangement = Arrangement.spacedBy(tokens.spacing.sectionGap),
-        contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp)
+        contentPadding = PaddingValues(top = 8.dp, bottom = 28.dp)
     ) {
         item {
             SettingGroup(title = "缩放方式") {
-                CaptureOptionRow(
-                    title = "等比缩放",
-                    selected = selectedScaleMode == PinScaleMode.LOCK_ASPECT,
-                    onSelect = { onScaleModeChanged(PinScaleMode.LOCK_ASPECT) }
-                )
-                CaptureOptionRow(
-                    title = "自由缩放",
-                    selected = selectedScaleMode == PinScaleMode.FREE_SCALE,
-                    onSelect = { onScaleModeChanged(PinScaleMode.FREE_SCALE) }
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(999.dp),
+                    color = tokens.palette.surfaceMuted,
+                    border = BorderStroke(1.dp, tokens.palette.outline.copy(alpha = 0.6f))
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        SettingsSegmentedTab(
+                            label = "等比缩放",
+                            selected = selectedScaleMode == PinScaleMode.LOCK_ASPECT,
+                            onClick = { onScaleModeChanged(PinScaleMode.LOCK_ASPECT) },
+                            modifier = Modifier.weight(1f)
+                        )
+                        SettingsSegmentedTab(
+                            label = "自由缩放",
+                            selected = selectedScaleMode == PinScaleMode.FREE_SCALE,
+                            onClick = { onScaleModeChanged(PinScaleMode.FREE_SCALE) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+                Text(
+                    text = if (selectedScaleMode == PinScaleMode.LOCK_ASPECT) {
+                        "双指或拖拽缩放时保持原始宽高比例"
+                    } else {
+                        "可沿横向与纵向独立调整贴图尺寸"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = tokens.palette.body
                 )
             }
         }
@@ -530,24 +670,91 @@ private fun PinAndInteractionSettingsSection(
             var cornerRadiusDraft by remember(defaultPinCornerRadiusDp) {
                 mutableStateOf(DeferredFloatSettingDraft.fromCommitted(defaultPinCornerRadiusDp))
             }
+            val previewRadius = cornerRadiusDraft.previewValue.coerceIn(0f, 24f).dp
 
             SettingGroup(title = "默认外观") {
+                // 实时圆角与外发光预览舞台
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(86.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    color = tokens.palette.surfaceMuted.copy(alpha = 0.72f),
+                    border = BorderStroke(1.dp, tokens.palette.outline.copy(alpha = 0.45f))
+                ) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Surface(
+                            modifier = Modifier
+                                .width(136.dp)
+                                .height(48.dp),
+                            shape = RoundedCornerShape(previewRadius),
+                            color = tokens.palette.surfaceStrong,
+                            border = BorderStroke(
+                                width = if (defaultPinShadowEnabled) 2.dp else 1.dp,
+                                color = if (defaultPinShadowEnabled) {
+                                    Color(0xFF6FD0FF)
+                                } else {
+                                    tokens.palette.outline
+                                }
+                            ),
+                            shadowElevation = if (defaultPinShadowEnabled) 8.dp else 0.dp
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = "贴图效果预览",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = tokens.palette.body
+                                )
+                            }
+                        }
+                    }
+                }
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text("默认阴影", style = MaterialTheme.typography.bodyMedium)
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "外发光边框",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = tokens.palette.title
+                        )
+                        Text(
+                            text = "贴图边缘显示柔和蓝色高亮",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = tokens.palette.body
+                        )
+                    }
                     Switch(
                         checked = defaultPinShadowEnabled,
                         onCheckedChange = onDefaultPinShadowChanged
                     )
                 }
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "圆角（${cornerRadiusDraft.previewValue.roundToInt()}dp）",
-                        style = MaterialTheme.typography.bodyMedium
-                    )
+
+                Divider(color = tokens.palette.outline.copy(alpha = 0.45f))
+
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "圆角",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = tokens.palette.title
+                        )
+                        Text(
+                            text = "${cornerRadiusDraft.previewValue.roundToInt()} dp",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = tokens.palette.body
+                        )
+                    }
                     Slider(
                         value = cornerRadiusDraft.previewValue,
                         onValueChange = {
@@ -599,78 +806,119 @@ private fun StorageAndRecordsSettingsSection(
             .fillMaxSize()
             .padding(horizontal = tokens.spacing.pageGutter),
         verticalArrangement = Arrangement.spacedBy(tokens.spacing.sectionGap),
-        contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp)
+        contentPadding = PaddingValues(top = 8.dp, bottom = 28.dp)
     ) {
         item {
             SettingGroup(title = "存储占用") {
                 InlineValueRow("图片缓存", formatFileSize(snapshot.runtimeStorage.imageCacheBytes))
                 InlineValueRow("工作记录", formatFileSize(snapshot.runtimeStorage.recordBytes))
+                Divider(color = tokens.palette.outline.copy(alpha = 0.45f))
                 InlineValueRow("总占用", formatFileSize(snapshot.runtimeStorage.totalBytes))
             }
         }
 
         item {
-            SettingGroup(title = "记录保留") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text("写入贴图历史", style = MaterialTheme.typography.bodyMedium)
-                    Switch(
-                        checked = pinHistoryEnabled,
-                        onCheckedChange = onPinHistoryEnabledChanged
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(tokens.corners.group),
+                color = tokens.palette.surfaceStrong,
+                border = BorderStroke(1.dp, tokens.palette.outline)
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = "写入贴图历史",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = tokens.palette.title
+                            )
+                            Text(
+                                text = "关闭后新贴图不再写入主屏历史",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = tokens.palette.body
+                            )
+                        }
+                        Switch(
+                            checked = pinHistoryEnabled,
+                            onCheckedChange = onPinHistoryEnabledChanged
+                        )
+                    }
+                    Divider(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        color = tokens.palette.outline.copy(alpha = 0.5f)
+                    )
+                    SettingsInlineActionRow(
+                        title = "贴图历史保留",
+                        value = formatRecordRetentionSummary(
+                            count = maxPinHistoryCount,
+                            days = pinHistoryRetainDays,
+                            itemUnit = RecordRetentionTarget.PIN_HISTORY.itemUnit
+                        ),
+                        onClick = {
+                            retentionSheet = buildRecordRetentionSheetModel(
+                                target = RecordRetentionTarget.PIN_HISTORY,
+                                count = maxPinHistoryCount,
+                                days = pinHistoryRetainDays
+                            )
+                        }
+                    )
+                    Divider(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        color = tokens.palette.outline.copy(alpha = 0.5f)
+                    )
+                    SettingsInlineActionRow(
+                        title = "标注工程保留",
+                        value = formatRecordRetentionSummary(
+                            count = maxSessionCount,
+                            days = retainDays,
+                            itemUnit = RecordRetentionTarget.WORK_RECORDS.itemUnit
+                        ),
+                        onClick = {
+                            retentionSheet = buildRecordRetentionSheetModel(
+                                target = RecordRetentionTarget.WORK_RECORDS,
+                                count = maxSessionCount,
+                                days = retainDays
+                            )
+                        }
                     )
                 }
-                CompactSettingValueRow(
-                    title = "贴图历史",
-                    value = formatRecordRetentionSummary(
-                        count = maxPinHistoryCount,
-                        days = pinHistoryRetainDays,
-                        itemUnit = RecordRetentionTarget.PIN_HISTORY.itemUnit
-                    ),
-                    onClick = {
-                        retentionSheet = buildRecordRetentionSheetModel(
-                            target = RecordRetentionTarget.PIN_HISTORY,
-                            count = maxPinHistoryCount,
-                            days = pinHistoryRetainDays
-                        )
-                    }
-                )
-                CompactSettingValueRow(
-                    title = "工作记录",
-                    value = formatRecordRetentionSummary(
-                        count = maxSessionCount,
-                        days = retainDays,
-                        itemUnit = RecordRetentionTarget.WORK_RECORDS.itemUnit
-                    ),
-                    onClick = {
-                        retentionSheet = buildRecordRetentionSheetModel(
-                            target = RecordRetentionTarget.WORK_RECORDS,
-                            count = maxSessionCount,
-                            days = retainDays
-                        )
-                    }
-                )
             }
         }
 
         item {
-            SettingGroup(title = "清理操作") {
-                StorageActionCard(
-                    title = "清空工作记录",
-                    description = "删除贴图历史、可继续编辑数据和临时图片缓存",
-                    onClick = { dialogState.request(StorageMaintenanceAction.CLEAR_WORK_RECORDS) }
-                )
-                StorageActionCard(
-                    title = "恢复初始状态",
-                    description = "清空工作记录，并重置软件设置、翻译配置和本地翻译模型",
-                    onClick = { dialogState.request(StorageMaintenanceAction.RESET_APPLICATION) },
-                    danger = true
-                )
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(tokens.corners.group),
+                color = tokens.palette.surfaceStrong,
+                border = BorderStroke(1.dp, tokens.palette.outline)
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    SettingsInlineActionRow(
+                        title = "清空工作记录",
+                        subtitle = "删除贴图历史、标注工程与图片缓存",
+                        value = "",
+                        onClick = { dialogState.request(StorageMaintenanceAction.CLEAR_WORK_RECORDS) }
+                    )
+                    Divider(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        color = tokens.palette.outline.copy(alpha = 0.5f)
+                    )
+                    SettingsInlineActionRow(
+                        title = "恢复初始状态",
+                        subtitle = "清空记录并重置全部设置与离线翻译模型",
+                        value = "",
+                        danger = true,
+                        onClick = { dialogState.request(StorageMaintenanceAction.RESET_APPLICATION) }
+                    )
+                }
             }
         }
-
     }
 
     retentionSheet?.let { sheetModel ->
@@ -810,39 +1058,29 @@ private fun AboutSettingsSection(
         }
 
         item {
-            SettingGroup(
-                title = "隐私说明",
-                description = "了解截图、OCR、翻译和诊断日志会如何处理数据。"
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(tokens.corners.group),
+                color = tokens.palette.surfaceStrong,
+                border = BorderStroke(1.dp, tokens.palette.outline)
             ) {
-                Text(
-                    text = "截图、贴图、OCR 结果和历史记录默认留在本机；只有你主动使用云翻译时，待翻译文本才会发送到已配置的翻译服务。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = tokens.palette.body
-                )
-                OutlinedButton(
-                    onClick = { showingPrivacyDetail = true },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("查看隐私说明")
-                }
-            }
-        }
-
-        item {
-            SettingGroup(
-                title = "诊断日志",
-                description = "导出必要运行信息，便于排查问题。"
-            ) {
-                Text(
-                    text = "诊断日志仅包含版本、存储统计和运行状态摘要，不会导出截图图片、贴图图片或 OCR 原文。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = tokens.palette.body
-                )
-                OutlinedButton(
-                    onClick = onExportDiagnostics,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("导出诊断日志")
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    SettingsInlineActionRow(
+                        title = "隐私说明",
+                        subtitle = "截图、贴图与 OCR 默认仅留在本机",
+                        value = "",
+                        onClick = { showingPrivacyDetail = true }
+                    )
+                    Divider(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        color = tokens.palette.outline.copy(alpha = 0.5f)
+                    )
+                    SettingsInlineActionRow(
+                        title = "导出诊断日志",
+                        subtitle = "仅导出运行摘要与事件，不含图片或原文",
+                        value = "",
+                        onClick = onExportDiagnostics
+                    )
                 }
             }
         }
@@ -1330,6 +1568,133 @@ private fun StorageActionCard(
                 } else {
                     tokens.palette.body
                 }
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingsInlineActionRow(
+    title: String,
+    value: String,
+    onClick: () -> Unit,
+    subtitle: String? = null,
+    danger: Boolean = false
+) {
+    val tokens = rememberMainUiTokens()
+    val titleColor = if (danger) MaterialTheme.colorScheme.error else tokens.palette.title
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                color = titleColor
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = tokens.palette.body
+                )
+            }
+        }
+        if (value.isNotBlank()) {
+            Text(
+                text = value,
+                style = MaterialTheme.typography.bodyMedium,
+                color = tokens.palette.body,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Icon(
+            imageVector = Icons.Default.ChevronRight,
+            contentDescription = null,
+            tint = if (danger) MaterialTheme.colorScheme.error.copy(alpha = 0.72f) else tokens.palette.body.copy(alpha = 0.65f),
+            modifier = Modifier.size(20.dp)
+        )
+    }
+}
+
+@Composable
+private fun SettingsSegmentedTab(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val tokens = rememberMainUiTokens()
+    Surface(
+        modifier = modifier
+            .clip(RoundedCornerShape(999.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(999.dp),
+        color = if (selected) tokens.palette.accent else Color.Transparent
+    ) {
+        Box(
+            modifier = Modifier.padding(vertical = 8.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                color = if (selected) MaterialTheme.colorScheme.onPrimary else tokens.palette.body
+            )
+        }
+    }
+}
+
+@Composable
+private fun FloatingBallThemeChip(
+    theme: FloatingBallTheme,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val tokens = rememberMainUiTokens()
+    val colors = floatingBallThemeColors(theme)
+    Surface(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(14.dp),
+        color = if (selected) tokens.palette.surfaceAccent.copy(alpha = 0.72f) else tokens.palette.surfaceMuted,
+        border = BorderStroke(
+            width = if (selected) 1.5.dp else 1.dp,
+            color = if (selected) tokens.palette.accent else tokens.palette.outline.copy(alpha = 0.7f)
+        )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(22.dp)
+                    .clip(CircleShape)
+                    .background(Brush.linearGradient(listOf(colors.start, colors.end)))
+            )
+            Text(
+                text = floatingBallThemeLabel(theme),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                color = if (selected) tokens.palette.accent else tokens.palette.title,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }

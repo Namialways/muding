@@ -323,6 +323,7 @@ class PinOverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
 
         if (controller.attach()) {
             overlays[overlayId] = controller
+            activePinCount = overlays.size
             boundHistoryRecordId = recordPinHistoryIfNeeded(
                 existingRecordId = historyRecordId,
                 imageUri = imageUriString,
@@ -343,6 +344,7 @@ class PinOverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
             dismissPinOverlayHint()
         }
         val controller = overlays.remove(overlayId) ?: return
+        activePinCount = overlays.size
         controller.remove()
         notifyManagerChanged()
         if (overlays.isEmpty() && managerView == null) {
@@ -583,13 +585,16 @@ class PinOverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
             setContent {
                 val refreshToken = managerRefreshToken
                 val snapshots = overlays.values.map { it.snapshot() }
+                val hasRecent = recentPinRepository.hasRecent()
                 MudingTheme {
                     PinManagerContent(
                         refreshToken = refreshToken,
                         overlays = snapshots,
+                        hasRecentClosedPin = hasRecent,
                         onShowAll = { setAllOverlaysVisible(true) },
                         onHideAll = { setAllOverlaysVisible(false) },
                         onCloseAll = { closeAllOverlays() },
+                        onRestoreLastClosed = { restoreLastClosedOverlay() },
                         onCloseManager = { closeManagerOverlay() },
                         onToggleVisible = { id ->
                             val current = overlays[id]?.visible ?: return@PinManagerContent
@@ -643,9 +648,14 @@ class PinOverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         managerView = null
         overlays.values.toList().forEach { controller -> controller.remove() }
         overlays.clear()
+        activePinCount = 0
     }
 
     companion object {
+        @Volatile
+        var activePinCount: Int = 0
+            private set
+
         const val ACTION_RESTORE_LAST_CLOSED = "com.muding.android.action.RESTORE_LAST_CLOSED"
         const val ACTION_OPEN_MANAGER = "com.muding.android.action.OPEN_MANAGER"
         const val ACTION_TOGGLE_ALL_VISIBILITY = "com.muding.android.action.TOGGLE_ALL_VISIBILITY"

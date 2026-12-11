@@ -57,6 +57,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import coil.size.Precision
 import com.muding.android.domain.usecase.PinHistoryRecord
 import com.muding.android.domain.usecase.PinHistorySourceType
 import kotlinx.coroutines.Dispatchers
@@ -112,7 +113,16 @@ fun RecordsScreen(
     val useDateGrouping = selectedSort == RecordsSortOrder.NEWEST || selectedSort == RecordsSortOrder.OLDEST
     val dateSections = remember(recordsState.filteredRecords, useDateGrouping) {
         if (useDateGrouping) {
-            groupRecordsByDate(recordsState.filteredRecords)
+            groupRecordsByDate(recordsState.filteredRecords).map { section ->
+                section.bucket to section.items.chunked(2)
+            }
+        } else {
+            emptyList()
+        }
+    }
+    val flatRows = remember(recordsState.filteredRecords, useDateGrouping) {
+        if (!useDateGrouping) {
+            recordsState.filteredRecords.chunked(2)
         } else {
             emptyList()
         }
@@ -177,23 +187,26 @@ fun RecordsScreen(
                 )
             }
         } else if (useDateGrouping) {
-            dateSections.forEach { section ->
-                item(key = "header_${section.bucket.name}") {
+            dateSections.forEach { (bucket, rows) ->
+                item(
+                    key = "header_${bucket.name}",
+                    contentType = "date_header"
+                ) {
                     Text(
-                        text = section.bucket.label,
+                        text = bucket.label,
                         modifier = Modifier.padding(top = 4.dp, start = 2.dp),
                         style = MaterialTheme.typography.labelLarge,
                         color = tokens.palette.body
                     )
                 }
-                val rows = section.items.chunked(2)
                 items(
                     items = rows,
-                    key = { row -> "row_${section.bucket.name}_${row.joinToString("_") { it.id }}" }
+                    key = { row -> "row_${bucket.name}_${row.joinToString("_") { it.id }}" },
+                    contentType = { "record_row" }
                 ) { pair ->
                     RecordGridRow(
                         pair = pair,
-                        dateBucket = section.bucket,
+                        dateBucket = bucket,
                         onOpenDetail = onOpenDetail,
                         onRestore = onRestoreHistory,
                         onEdit = onEditHistory,
@@ -204,10 +217,10 @@ fun RecordsScreen(
                 }
             }
         } else {
-            val rows = recordsState.filteredRecords.chunked(2)
             items(
-                items = rows,
-                key = { row -> "flat_${row.joinToString("_") { it.id }}" }
+                items = flatRows,
+                key = { row -> "flat_${row.joinToString("_") { it.id }}" },
+                contentType = { "record_row" }
             ) { pair ->
                 RecordGridRow(
                     pair = pair,
@@ -399,11 +412,16 @@ private fun PinRecordGridCard(
                             tint = tokens.palette.body
                         )
                     } else {
-                        AsyncImage(
-                            model = ImageRequest.Builder(context)
+                        val thumbnailRequest = remember(item.imageUri) {
+                            ImageRequest.Builder(context)
                                 .data(item.imageUri)
+                                .size(480, 480)
+                                .precision(Precision.INEXACT)
                                 .crossfade(false)
-                                .build(),
+                                .build()
+                        }
+                        AsyncImage(
+                            model = thumbnailRequest,
                             contentDescription = item.title,
                             modifier = Modifier.fillMaxSize(),
                             contentScale = ContentScale.Crop,
@@ -476,61 +494,63 @@ private fun PinRecordGridCard(
             }
         }
 
-        DropdownMenu(
-            expanded = menuExpanded,
-            onDismissRequest = { menuExpanded = false }
-        ) {
-            DropdownMenuItem(
-                text = { Text("恢复贴图") },
-                leadingIcon = { Icon(Icons.Default.PushPin, contentDescription = null) },
-                onClick = {
-                    menuExpanded = false
-                    onRestore()
-                }
-            )
-            DropdownMenuItem(
-                text = { Text("保存到相册") },
-                leadingIcon = { Icon(Icons.Default.Download, contentDescription = null) },
-                onClick = {
-                    menuExpanded = false
-                    onSaveToGallery()
-                }
-            )
-            DropdownMenuItem(
-                text = { Text("分享图片") },
-                leadingIcon = { Icon(Icons.Default.Share, contentDescription = null) },
-                onClick = {
-                    menuExpanded = false
-                    onShare()
-                }
-            )
-            DropdownMenuItem(
-                text = { Text(if (item.editable) "修改标注" else "标注编辑") },
-                leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
-                onClick = {
-                    menuExpanded = false
-                    onEdit()
-                }
-            )
-            DropdownMenuItem(
-                text = {
-                    Text(
-                        text = "删除记录",
-                        color = MaterialTheme.colorScheme.error
-                    )
-                },
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Default.Delete,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.error
-                    )
-                },
-                onClick = {
-                    menuExpanded = false
-                    onDelete()
-                }
-            )
+        if (menuExpanded) {
+            DropdownMenu(
+                expanded = true,
+                onDismissRequest = { menuExpanded = false }
+            ) {
+                DropdownMenuItem(
+                    text = { Text("恢复贴图") },
+                    leadingIcon = { Icon(Icons.Default.PushPin, contentDescription = null) },
+                    onClick = {
+                        menuExpanded = false
+                        onRestore()
+                    }
+                )
+                DropdownMenuItem(
+                    text = { Text("保存到相册") },
+                    leadingIcon = { Icon(Icons.Default.Download, contentDescription = null) },
+                    onClick = {
+                        menuExpanded = false
+                        onSaveToGallery()
+                    }
+                )
+                DropdownMenuItem(
+                    text = { Text("分享图片") },
+                    leadingIcon = { Icon(Icons.Default.Share, contentDescription = null) },
+                    onClick = {
+                        menuExpanded = false
+                        onShare()
+                    }
+                )
+                DropdownMenuItem(
+                    text = { Text(if (item.editable) "修改标注" else "标注编辑") },
+                    leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
+                    onClick = {
+                        menuExpanded = false
+                        onEdit()
+                    }
+                )
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = "删除记录",
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Default.Delete,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error
+                        )
+                    },
+                    onClick = {
+                        menuExpanded = false
+                        onDelete()
+                    }
+                )
+            }
         }
     }
 }

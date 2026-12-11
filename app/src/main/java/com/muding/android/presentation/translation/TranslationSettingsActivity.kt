@@ -61,8 +61,8 @@ private fun TranslationSettingsRoute(
     ) { innerPadding ->
         TranslationSettingsPage(
             modifier = Modifier.padding(innerPadding),
-            title = "翻译设置",
-            description = "设置目标语言、本地模型和云翻译服务。"
+            title = "",
+            description = ""
         )
     }
 }

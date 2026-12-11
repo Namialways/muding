@@ -8,12 +8,13 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import android.os.Build
 import android.view.GestureDetector
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
-import android.view.ViewConfiguration
 import android.view.View
+import android.view.ViewConfiguration
 import com.muding.android.domain.usecase.PinScaleMode
 import kotlin.math.max
 
@@ -49,13 +50,22 @@ class PinnedImageRenderView(context: Context) : View(context) {
     var shadowEnabled: Boolean = false
         set(value) {
             field = value
-            setLayerType(if (value) LAYER_TYPE_SOFTWARE else LAYER_TYPE_NONE, null)
+            // Android 9+ 硬件加速已原生支持 BlurMaskFilter，避免强制 LAYER_TYPE_SOFTWARE
+            // 在贴图放大时超过系统软件绘制缓存上限导致整张图消失变成隐形遮罩。
+            val targetLayerType = if (value && Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+                LAYER_TYPE_SOFTWARE
+            } else {
+                LAYER_TYPE_NONE
+            }
+            setLayerType(targetLayerType, null)
             updateDrawMatrix()
             invalidate()
         }
 
     var onMoveWindow: ((Float, Float) -> Unit)? = null
+    var onScaleGestureStart: ((Float, Float) -> Unit)? = null
     var onScaleGesture: ((Float, Float, Float, Float) -> Unit)? = null
+    var onScaleGestureEnd: (() -> Unit)? = null
     var onDragResize: ((DragResizeMode, Float, Float) -> Unit)? = null
     var onLongPress: (() -> Unit)? = null
     var onDoubleTap: (() -> Unit)? = null
@@ -69,21 +79,21 @@ class PinnedImageRenderView(context: Context) : View(context) {
     private val imagePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val glowAmbientPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
-        maskFilter = BlurMaskFilter(20f * density, BlurMaskFilter.Blur.NORMAL)
-        color = 0x403890FF
+        maskFilter = BlurMaskFilter(18f * density, BlurMaskFilter.Blur.NORMAL)
+        color = 0x383890FF
     }
     private val glowSpreadPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
-        maskFilter = BlurMaskFilter(10f * density, BlurMaskFilter.Blur.NORMAL)
-        color = 0x704EA7FF
+        maskFilter = BlurMaskFilter(9f * density, BlurMaskFilter.Blur.NORMAL)
+        color = 0x644EA7FF
     }
     private val glowOuterPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        maskFilter = BlurMaskFilter(7f * density, BlurMaskFilter.Blur.NORMAL)
+        maskFilter = BlurMaskFilter(6f * density, BlurMaskFilter.Blur.NORMAL)
     }
     private val glowMidPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        maskFilter = BlurMaskFilter(3.5f * density, BlurMaskFilter.Blur.NORMAL)
+        maskFilter = BlurMaskFilter(3f * density, BlurMaskFilter.Blur.NORMAL)
     }
     private val glowInnerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -116,12 +126,14 @@ class PinnedImageRenderView(context: Context) : View(context) {
         object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
             override fun onScaleBegin(detector: ScaleGestureDetector): Boolean {
                 scalingInProgress = true
-                suppressTapFor(220L)
+                hadMultiTouchInGesture = true
+                suppressTapFor(240L)
+                onScaleGestureStart?.invoke(detector.focusX, detector.focusY)
                 return true
             }
 
             override fun onScale(detector: ScaleGestureDetector): Boolean {
-                suppressTapFor(220L)
+                suppressTapFor(240L)
                 val scaleFactorX: Float
                 val scaleFactorY: Float
                 if (scaleMode == PinScaleMode.FREE_SCALE) {
@@ -137,7 +149,8 @@ class PinnedImageRenderView(context: Context) : View(context) {
 
             override fun onScaleEnd(detector: ScaleGestureDetector) {
                 scalingInProgress = false
-                suppressTapFor(220L)
+                suppressTapFor(240L)
+                onScaleGestureEnd?.invoke()
             }
         }
     )
@@ -151,6 +164,7 @@ class PinnedImageRenderView(context: Context) : View(context) {
     private var downRawX = 0f
     private var downRawY = 0f
     private var scalingInProgress = false
+    private var hadMultiTouchInGesture = false
     private var dragExceededSlop = false
     private var longPressTriggered = false
     private var activeDragResizeMode: DragResizeMode? = null
@@ -180,7 +194,8 @@ class PinnedImageRenderView(context: Context) : View(context) {
         if (widthF <= 0f || heightF <= 0f) return
 
         updateImageRect()
-        val radius = cornerRadiusPx.coerceAtMost(minOf(widthF, heightF) / 2f)
+        val maxContentRadius = minOf(imageRect.width(), imageRect.height()) / 2f
+        val radius = cornerRadiusPx.coerceIn(0f, maxContentRadius.coerceAtLeast(0f))
 
         if (shadowEnabled) {
             drawBlueGlow(canvas, radius)
@@ -202,6 +217,7 @@ class PinnedImageRenderView(context: Context) : View(context) {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 activePointerCount = event.pointerCount
+                hadMultiTouchInGesture = false
                 lastRawX = event.rawX
                 lastRawY = event.rawY
                 downRawX = event.rawX
@@ -214,13 +230,16 @@ class PinnedImageRenderView(context: Context) : View(context) {
 
             MotionEvent.ACTION_POINTER_DOWN -> {
                 activePointerCount = event.pointerCount
+                hadMultiTouchInGesture = true
                 activeDragResizeMode = null
                 cancelPendingLongPress()
             }
 
             MotionEvent.ACTION_MOVE -> {
                 activePointerCount = event.pointerCount
-                if (!scaleGestureDetector.isInProgress && event.pointerCount == 1) {
+                // 一旦本次手势进入过多指缩放，在所有手指完全抬起前禁止退化为单指拖拽，
+                // 彻底消除双指先后离屏瞬间由旧 lastRawX/Y 引起的贴图弹飞。
+                if (!hadMultiTouchInGesture && !scaleGestureDetector.isInProgress && event.pointerCount == 1) {
                     val dx = event.rawX - lastRawX
                     val dy = event.rawY - lastRawY
                     val totalDx = event.rawX - downRawX
@@ -247,24 +266,30 @@ class PinnedImageRenderView(context: Context) : View(context) {
                 val shouldRequestFocus =
                     event.actionMasked == MotionEvent.ACTION_UP &&
                         !longPressTriggered &&
+                        !hadMultiTouchInGesture &&
                         (dragExceededSlop || activeDragResizeMode != null)
                 activePointerCount = 0
                 cancelPendingLongPress()
                 dragExceededSlop = false
                 longPressTriggered = false
                 activeDragResizeMode = null
-                if (scalingInProgress || scaleGestureDetector.isInProgress) {
-                    suppressTapFor(220L)
+                if (hadMultiTouchInGesture || scalingInProgress || scaleGestureDetector.isInProgress) {
+                    suppressTapFor(240L)
                 }
+                hadMultiTouchInGesture = false
                 if (shouldRequestFocus) {
                     onFocusRequested?.invoke()
                 }
             }
 
             MotionEvent.ACTION_POINTER_UP -> {
-                activePointerCount = event.pointerCount - 1
+                activePointerCount = (event.pointerCount - 1).coerceAtLeast(0)
+                hadMultiTouchInGesture = true
                 cancelPendingLongPress()
                 activeDragResizeMode = null
+                // 同步重置基准点，防止任何后续事件读取到缩放前的陈旧坐标
+                lastRawX = event.rawX
+                lastRawY = event.rawY
             }
         }
         return true
@@ -272,6 +297,7 @@ class PinnedImageRenderView(context: Context) : View(context) {
 
     private fun shouldIgnoreTap(): Boolean {
         return scalingInProgress ||
+            hadMultiTouchInGesture ||
             dragExceededSlop ||
             longPressTriggered ||
             System.currentTimeMillis() < suppressTapUntil
@@ -293,6 +319,7 @@ class PinnedImageRenderView(context: Context) : View(context) {
     private fun shouldIgnoreLongPress(): Boolean {
         return scaleGestureDetector.isInProgress ||
             scalingInProgress ||
+            hadMultiTouchInGesture ||
             dragExceededSlop ||
             activePointerCount > 1
     }
@@ -327,29 +354,24 @@ class PinnedImageRenderView(context: Context) : View(context) {
             imageRect.bottom
         )
 
-        canvas.drawRoundRect(
-            glowRect,
-            radius + 12f * density,
-            radius + 12f * density,
-            glowAmbientPaint
-        )
+        // 各层光晕与内容圆角保持同心递增，避免直角框套圆角图或圆角图四角溢出尖角
+        val ambientRadius = if (radius > 0f) radius + 6f * density else 0f
+        val spreadRadius = if (radius > 0f) radius + 3.5f * density else 0f
+        val outerRadius = if (radius > 0f) radius + 2.5f * density else 0f
+        val midRadius = if (radius > 0f) radius + 1f * density else 0f
 
-        canvas.drawRoundRect(
-            glowRect,
-            radius + 7f * density,
-            radius + 7f * density,
-            glowSpreadPaint
-        )
+        canvas.drawRoundRect(glowRect, ambientRadius, ambientRadius, glowAmbientPaint)
+        canvas.drawRoundRect(glowRect, spreadRadius, spreadRadius, glowSpreadPaint)
 
-        glowOuterPaint.strokeWidth = max(6f * density, width * 0.012f)
-        glowOuterPaint.color = 0xA35CB8FF.toInt()
-        canvas.drawRoundRect(glowRect, radius + 6f * density, radius + 6f * density, glowOuterPaint)
+        glowOuterPaint.strokeWidth = max(5f * density, width * 0.01f)
+        glowOuterPaint.color = 0x995CB8FF.toInt()
+        canvas.drawRoundRect(glowRect, outerRadius, outerRadius, glowOuterPaint)
 
-        glowMidPaint.strokeWidth = max(2.5f * density, width * 0.005f)
-        glowMidPaint.color = 0xE96FD0FF.toInt()
-        canvas.drawRoundRect(glowRect, radius + 3f * density, radius + 3f * density, glowMidPaint)
+        glowMidPaint.strokeWidth = max(2.2f * density, width * 0.0045f)
+        glowMidPaint.color = 0xDE6FD0FF.toInt()
+        canvas.drawRoundRect(glowRect, midRadius, midRadius, glowMidPaint)
 
-        glowInnerPaint.strokeWidth = max(1.5f * density, width * 0.003f)
+        glowInnerPaint.strokeWidth = max(1.2f * density, width * 0.0025f)
         glowInnerPaint.color = 0xFFB9F2FF.toInt()
         canvas.drawRoundRect(glowRect, radius, radius, glowInnerPaint)
     }

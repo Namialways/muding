@@ -918,7 +918,7 @@ class FloatingBallService : Service(), LifecycleOwner, SavedStateRegistryOwner {
                 MudingTheme {
                     UsageHintBubble(
                         headline = "悬浮球提示",
-                        messages = listOf("长按这里，打开截图 / OCR / 管理等操作"),
+                        messages = listOf("长按这里，打开截图 / 识字 / 贴图管理"),
                         onDismiss = { markFloatingBallHintSeen() }
                     )
                 }
@@ -1048,15 +1048,13 @@ class FloatingBallService : Service(), LifecycleOwner, SavedStateRegistryOwner {
             setContent {
                 MudingTheme {
                     FloatingMenu(
+                        activePinCount = PinOverlayService.activePinCount,
                         onScreenshot = { startStandardScreenshot() },
                         onScreenshotOcr = { startScreenshotOcr() },
-                        onScreenshotTranslate = { startScreenshotTranslation() },
-                        onToggleAllPinsVisibility = { toggleAllPinsVisibility() },
-                        onRestorePin = { restoreLastClosedPin() },
                         onManagePins = { openPinManager() },
                         onGallery = { openGalleryPicker() },
                         onClipboardText = { openClipboardTextPin() },
-                        onSettings = { openSettings() },
+                        onOpenApp = { openSettings() },
                         onDisableFloatingBall = { disableAndStopFloatingBall() }
                     )
                 }
@@ -1457,12 +1455,15 @@ private fun FloatingBall(
     Surface(
         modifier = Modifier
             .size(appearance.sizeDp.dp)
-            .shadow(8.dp, CircleShape)
+            .clip(CircleShape)
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongClick
             ),
         shape = CircleShape,
+        color = Color.Transparent,
+        shadowElevation = 0.dp,
+        tonalElevation = 0.dp
     ) {
         Box(
             modifier = Modifier
@@ -1509,20 +1510,18 @@ private fun FloatingBall(
 @Composable
 private fun FloatingMenu(
     modifier: Modifier = Modifier,
+    activePinCount: Int = 0,
     onScreenshot: () -> Unit,
     onScreenshotOcr: () -> Unit,
-    onScreenshotTranslate: () -> Unit,
-    onToggleAllPinsVisibility: () -> Unit,
-    onRestorePin: () -> Unit,
     onManagePins: () -> Unit,
     onGallery: () -> Unit,
     onClipboardText: () -> Unit,
-    onSettings: () -> Unit,
+    onOpenApp: () -> Unit,
     onDisableFloatingBall: () -> Unit
 ) {
     Card(
         modifier = modifier
-            .width(220.dp)
+            .width(204.dp)
             .padding(8.dp),
         elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
     ) {
@@ -1534,31 +1533,15 @@ private fun FloatingMenu(
             )
             MenuButton(
                 icon = Icons.Default.TextFields,
-                text = "截图 OCR",
+                text = "识字 / 翻译",
                 onClick = onScreenshotOcr
             )
-            MenuButton(
-                icon = Icons.Default.Translate,
-                text = "截图翻译",
-                onClick = onScreenshotTranslate
-            )
             Divider(modifier = Modifier.padding(vertical = 4.dp))
-            MenuButton(
-                icon = Icons.Default.VisibilityOff,
-                text = "隐/显全部贴图",
-                onClick = onToggleAllPinsVisibility
-            )
-            MenuButton(
-                icon = Icons.Default.History,
-                text = "恢复上次关闭",
-                onClick = onRestorePin
-            )
             MenuButton(
                 icon = Icons.Default.ViewList,
-                text = "贴图管理",
+                text = if (activePinCount > 0) "贴图管理 ($activePinCount)" else "贴图管理",
                 onClick = onManagePins
             )
-            Divider(modifier = Modifier.padding(vertical = 4.dp))
             MenuButton(
                 icon = Icons.Default.PhotoLibrary,
                 text = "相册贴图",
@@ -1570,16 +1553,35 @@ private fun FloatingMenu(
                 onClick = onClipboardText
             )
             Divider(modifier = Modifier.padding(vertical = 4.dp))
-            MenuButton(
-                icon = Icons.Default.Settings,
-                text = "打开设置",
-                onClick = onSettings
-            )
-            MenuButton(
-                icon = Icons.Default.Close,
-                text = "关闭悬浮球",
-                onClick = onDisableFloatingBall
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                TextButton(
+                    onClick = onOpenApp,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Settings,
+                        contentDescription = "打开幕钉",
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("幕钉")
+                }
+                TextButton(
+                    onClick = onDisableFloatingBall,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "关闭悬浮球",
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("关闭")
+                }
+            }
         }
     }
 }

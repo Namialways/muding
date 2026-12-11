@@ -7,8 +7,10 @@ import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.os.Build
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.WindowManager
+import android.widget.Toast
 import androidx.core.animation.doOnEnd
 import com.muding.android.domain.usecase.ClosedPinRecord
 import com.muding.android.domain.usecase.PinScaleMode
@@ -56,6 +58,13 @@ class PinOverlayWindowController(
         private set
     private var layoutUpdateScheduled = false
     private var shakeAnimator: ValueAnimator? = null
+    private var scaleAnchorActive = false
+    private var scaleAnchorRawFocusX = 0f
+    private var scaleAnchorRawFocusY = 0f
+    private var scaleAnchorRatioX = 0.5f
+    private var scaleAnchorRatioY = 0.5f
+    private var maxScaleToastShownInGesture = false
+    private var lastMaxScaleToastAtMs = 0L
 
     val overlayParams = WindowManager.LayoutParams(
         WindowManager.LayoutParams.WRAP_CONTENT,
@@ -88,9 +97,16 @@ class PinOverlayWindowController(
             onInteracted()
             moveBy(dx, dy)
         }
+        onScaleGestureStart = { focusX, focusY ->
+            onInteracted()
+            beginScaleGesture(focusX, focusY)
+        }
         onScaleGesture = { scaleFactorX, scaleFactorY, focusX, focusY ->
             onInteracted()
             applyScaleGesture(scaleFactorX, scaleFactorY, focusX, focusY)
+        }
+        onScaleGestureEnd = {
+            endScaleGesture()
         }
         onDragResize = { mode, dx, dy ->
             onInteracted()
@@ -233,6 +249,22 @@ class PinOverlayWindowController(
         scheduleOverlayLayoutUpdate()
     }
 
+    private fun beginScaleGesture(focusX: Float, focusY: Float) {
+        val currentWidth = (overlayWidth.takeIf { it > 0 } ?: overlayParams.width).coerceAtLeast(1)
+        val currentHeight = (overlayHeight.takeIf { it > 0 } ?: overlayParams.height).coerceAtLeast(1)
+        scaleAnchorRatioX = (focusX / currentWidth.toFloat()).coerceIn(0f, 1f)
+        scaleAnchorRatioY = (focusY / currentHeight.toFloat()).coerceIn(0f, 1f)
+        scaleAnchorRawFocusX = overlayParams.x + focusX
+        scaleAnchorRawFocusY = overlayParams.y + focusY
+        scaleAnchorActive = true
+        maxScaleToastShownInGesture = false
+    }
+
+    private fun endScaleGesture() {
+        scaleAnchorActive = false
+        maxScaleToastShownInGesture = false
+    }
+
     private fun applyScaleGesture(
         scaleFactorX: Float,
         scaleFactorY: Float,
@@ -244,11 +276,62 @@ class PinOverlayWindowController(
         }
         val oldWidth = overlayWidth.takeIf { it > 0 } ?: overlayParams.width
         val oldHeight = overlayHeight.takeIf { it > 0 } ?: overlayParams.height
-        runtimeState.applyScaleGesture(scaleFactorX, scaleFactorY)
+        val screen = getScreenBounds()
+        val (maxScaleX, maxScaleY) = PinOverlaySizing.resolveMaxScaleAxes(
+            baseContentWidth = baseContentSize.first,
+            baseContentHeight = baseContentSize.second,
+            screenWidth = screen.width(),
+            screenHeight = screen.height(),
+            lockAspect = scaleMode == PinScaleMode.LOCK_ASPECT
+        )
+
+        val previousScaleX = runtimeState.currentScaleX()
+        val previousScaleY = runtimeState.currentScaleY()
+        val requestedScaleX = previousScaleX * scaleFactorX
+        val requestedScaleY = previousScaleY * scaleFactorY
+        val attemptedExceedMax = when (scaleMode) {
+            PinScaleMode.LOCK_ASPECT -> scaleFactorX > 1.005f && requestedScaleX >= maxScaleX
+            PinScaleMode.FREE_SCALE ->
+                (scaleFactorX > 1.005f && requestedScaleX >= maxScaleX) ||
+                    (scaleFactorY > 1.005f && requestedScaleY >= maxScaleY)
+        }
+
+        if (scaleMode == PinScaleMode.LOCK_ASPECT) {
+            runtimeState.setUniformScale(requestedScaleX.coerceAtMost(maxScaleX))
+        } else {
+            runtimeState.setFreeScale(
+                scaleX = requestedScaleX.coerceAtMost(maxScaleX),
+                scaleY = requestedScaleY.coerceAtMost(maxScaleY)
+            )
+        }
+
+        if (attemptedExceedMax) {
+            notifyMaxScaleLimitReached()
+        }
+
         val nextSize = calculateOverlaySize()
-        repositionForFocus(oldWidth, oldHeight, nextSize.viewWidth, nextSize.viewHeight, focusX, focusY)
+        if (nextSize.viewWidth == oldWidth && nextSize.viewHeight == oldHeight) {
+            return
+        }
+        if (scaleAnchorActive) {
+            overlayParams.x = (scaleAnchorRawFocusX - nextSize.viewWidth * scaleAnchorRatioX).roundToInt()
+            overlayParams.y = (scaleAnchorRawFocusY - nextSize.viewHeight * scaleAnchorRatioY).roundToInt()
+        } else {
+            repositionForFocus(oldWidth, oldHeight, nextSize.viewWidth, nextSize.viewHeight, focusX, focusY)
+        }
         applyOverlaySize(nextSize)
         scheduleOverlayLayoutUpdate()
+    }
+
+    private fun notifyMaxScaleLimitReached() {
+        val now = System.currentTimeMillis()
+        if (maxScaleToastShownInGesture || (now - lastMaxScaleToastAtMs) < MAX_SCALE_TOAST_COOLDOWN_MS) {
+            return
+        }
+        maxScaleToastShownInGesture = true
+        lastMaxScaleToastAtMs = now
+        overlayView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        Toast.makeText(context, "已放大至最大尺寸", Toast.LENGTH_SHORT).show()
     }
 
     private fun applyDragResize(
@@ -258,12 +341,23 @@ class PinOverlayWindowController(
     ) {
         val currentContentWidth = (baseContentSize.first * runtimeState.currentScaleX()).roundToInt()
         val currentContentHeight = (baseContentSize.second * runtimeState.currentScaleY()).roundToInt()
+        val screen = getScreenBounds()
+        val (maxScaleX, maxScaleY) = PinOverlaySizing.resolveMaxScaleAxes(
+            baseContentWidth = baseContentSize.first,
+            baseContentHeight = baseContentSize.second,
+            screenWidth = screen.width(),
+            screenHeight = screen.height(),
+            lockAspect = scaleMode == PinScaleMode.LOCK_ASPECT
+        )
         when (scaleMode) {
             PinScaleMode.LOCK_ASPECT -> {
                 val dominantDelta = if (abs(dx) >= abs(dy)) dx else dy
                 val baseReference = max(currentContentWidth, currentContentHeight).coerceAtLeast(1)
-                val nextScale = runtimeState.currentScaleX() * (1f + dominantDelta / baseReference)
-                runtimeState.setUniformScale(nextScale)
+                val requestedScale = runtimeState.currentScaleX() * (1f + dominantDelta / baseReference)
+                if (dominantDelta > 0f && requestedScale >= maxScaleX) {
+                    notifyMaxScaleLimitReached()
+                }
+                runtimeState.setUniformScale(requestedScale.coerceAtMost(maxScaleX))
             }
 
             PinScaleMode.FREE_SCALE -> {
@@ -277,9 +371,14 @@ class PinOverlayWindowController(
                     PinnedImageRenderView.DragResizeMode.BOTTOM_RIGHT -> currentContentHeight + dy.roundToInt()
                     PinnedImageRenderView.DragResizeMode.RIGHT -> currentContentHeight
                 }
+                val requestedScaleX = targetWidth / baseContentSize.first.toFloat()
+                val requestedScaleY = targetHeight / baseContentSize.second.toFloat()
+                if ((dx > 0f && requestedScaleX >= maxScaleX) || (dy > 0f && requestedScaleY >= maxScaleY)) {
+                    notifyMaxScaleLimitReached()
+                }
                 runtimeState.setFreeScale(
-                    scaleX = targetWidth / baseContentSize.first.toFloat(),
-                    scaleY = targetHeight / baseContentSize.second.toFloat()
+                    scaleX = requestedScaleX.coerceAtMost(maxScaleX),
+                    scaleY = requestedScaleY.coerceAtMost(maxScaleY)
                 )
             }
         }
@@ -408,4 +507,8 @@ class PinOverlayWindowController(
         val viewWidth: Int,
         val viewHeight: Int
     )
+
+    companion object {
+        private const val MAX_SCALE_TOAST_COOLDOWN_MS = 1_800L
+    }
 }

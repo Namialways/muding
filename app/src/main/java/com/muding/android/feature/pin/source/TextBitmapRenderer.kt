@@ -43,21 +43,12 @@ class TextBitmapRenderer(
 
         val bitmapWidth = (layout.width + horizontalPadding * 2).coerceAtLeast(1)
         val bitmapHeight = (layout.height + verticalPadding * 2).coerceAtLeast(1)
-        val radius = 14f * density
         val bitmap = Bitmap.createBitmap(bitmapWidth, bitmapHeight, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
 
-        val backgroundPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
-        }
-        val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#D7DCE5")
-            style = Paint.Style.STROKE
-            strokeWidth = 1f * density
-        }
-
-        canvas.drawRoundRect(0f, 0f, bitmapWidth.toFloat(), bitmapHeight.toFloat(), radius, radius, backgroundPaint)
-        canvas.drawRoundRect(0f, 0f, bitmapWidth.toFloat(), bitmapHeight.toFloat(), radius, radius, borderPaint)
+        // 不在底图内部硬编码圆角，统一交由 PinnedImageRenderView 按用户圆角设置裁切与绘制外发光，
+        // 避免文字卡片自身圆角与外部边框/阴影圆角不一致产生尖角割裂。
+        canvas.drawColor(Color.WHITE)
         canvas.save()
         canvas.translate(horizontalPadding.toFloat(), verticalPadding.toFloat())
         layout.draw(canvas)
