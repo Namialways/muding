@@ -902,9 +902,17 @@ class FloatingBallService : Service(), LifecycleOwner, SavedStateRegistryOwner {
     private fun openSettings() {
         setFloatingMenuExpanded(false)
         val intent = Intent(this, MainActivity::class.java).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP
+            )
         }
-        startActivity(intent)
+        launchActivityFromOverlay(
+            intent = intent,
+            requestCode = REQUEST_CODE_OPEN_MAIN,
+            label = "MainActivity"
+        )
     }
 
     private fun showFloatingHintIfNeeded() {
@@ -1321,6 +1329,7 @@ class FloatingBallService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         private const val CHANNEL_ID = "floating_ball_service"
         private const val NOTIFICATION_ID = 1
         private const val REQUEST_CODE_SCREENSHOT_PERMISSION = 1001
+        private const val REQUEST_CODE_OPEN_MAIN = 1002
         private const val PERMISSION_LAUNCH_WATCHDOG_MS = 1_500L
 
         @Volatile

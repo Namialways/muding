@@ -290,6 +290,14 @@ class MainActivity : ComponentActivity() {
                     onCheckForUpdates = {
                         updateChecker.check(appVersionName())
                     },
+                    initialLastAutoUpdateCheckAtMs = settingsRepository.getLastAutoUpdateCheckAtMs(),
+                    initialIgnoredUpdateVersionTag = settingsRepository.getIgnoredUpdateVersionTag(),
+                    onRecordAutoUpdateCheck = { timestampMs ->
+                        settingsRepository.setLastAutoUpdateCheckAtMs(timestampMs)
+                    },
+                    onIgnoreUpdateVersion = { versionTag ->
+                        settingsRepository.setIgnoredUpdateVersionTag(versionTag)
+                    },
                     onDownloadUpdate = { asset, onProgress ->
                         updateDownloader.download(asset, onProgress)
                     },

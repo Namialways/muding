@@ -225,6 +225,22 @@ class SharedPreferencesAppSettingsRepository(context: Context) : AppSettingsRepo
         settings.clearLegacyTranslationCredentials()
     }
 
+    override fun getLastAutoUpdateCheckAtMs(): Long {
+        return settings.getLastAutoUpdateCheckAtMs()
+    }
+
+    override fun setLastAutoUpdateCheckAtMs(timestampMs: Long) {
+        settings.setLastAutoUpdateCheckAtMs(timestampMs)
+    }
+
+    override fun getIgnoredUpdateVersionTag(): String? {
+        return settings.getIgnoredUpdateVersionTag()
+    }
+
+    override fun setIgnoredUpdateVersionTag(versionTag: String?) {
+        settings.setIgnoredUpdateVersionTag(versionTag)
+    }
+
     override fun resetAllSettings() {
         credentialStore.clearAllCredentials()
         settings.clearAll()

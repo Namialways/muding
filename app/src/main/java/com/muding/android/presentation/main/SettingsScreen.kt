@@ -1086,42 +1086,6 @@ private fun AboutSettingsSection(
         }
     }
     }
-
-    updateDownloadUiState?.let { state ->
-        AlertDialog(
-            onDismissRequest = {},
-            title = { Text("正在下载更新") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = state.assetName,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = tokens.palette.title
-                    )
-                    val progress = state.progress
-                    if (progress == null) {
-                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                    } else {
-                        LinearProgressIndicator(
-                            progress = progress,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                    Text(
-                        text = state.progressLabel,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = tokens.palette.body
-                    )
-                }
-            },
-            confirmButton = {},
-            dismissButton = {
-                OutlinedButton(onClick = onCancelUpdateDownload) {
-                    Text("取消")
-                }
-            }
-        )
-    }
 }
 
 @Composable

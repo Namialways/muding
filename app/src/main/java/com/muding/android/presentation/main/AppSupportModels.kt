@@ -41,8 +41,10 @@ data class PermissionSupportUiState(
 data class UpdateCheckUiState(
     val message: String,
     val checking: Boolean = false,
+    val latestVersionName: String? = null,
     val releaseUrl: String? = null,
-    val apkAsset: GitHubReleaseAsset? = null
+    val apkAsset: GitHubReleaseAsset? = null,
+    val releaseNotes: String? = null
 ) {
     val openReleasePageUrl: String?
         get() = releaseUrl
@@ -74,8 +76,10 @@ data class UpdateCheckUiState(
             return when (result) {
                 is AppUpdateResult.Available -> UpdateCheckUiState(
                     message = "发现新版本 ${result.latestVersionName}",
+                    latestVersionName = result.latestVersionName,
                     releaseUrl = result.releaseUrl,
-                    apkAsset = result.apkAsset
+                    apkAsset = result.apkAsset,
+                    releaseNotes = result.releaseNotes
                 )
 
                 is AppUpdateResult.UpToDate -> UpdateCheckUiState(
@@ -108,6 +112,55 @@ data class UpdateDownloadUiState(
         } else {
             formatFileSize(bytesDownloaded)
         }
+}
+
+internal const val AUTO_UPDATE_CHECK_COOLDOWN_MS = 6 * 60 * 60 * 1000L
+
+internal fun shouldRunAutoUpdateCheck(
+    lastCheckAtMs: Long,
+    nowMs: Long,
+    cooldownMs: Long = AUTO_UPDATE_CHECK_COOLDOWN_MS
+): Boolean {
+    if (lastCheckAtMs <= 0L) return true
+    if (nowMs < lastCheckAtMs) return true
+    return (nowMs - lastCheckAtMs) >= cooldownMs
+}
+
+internal fun shouldShowStartupUpdateDialog(
+    result: AppUpdateResult,
+    ignoredVersionTag: String?
+): Boolean {
+    if (result !is AppUpdateResult.Available) return false
+    val latestNormalized = normalizeVersionTag(result.latestVersionName)
+    val ignoredNormalized = ignoredVersionTag?.let(::normalizeVersionTag)
+    return latestNormalized != ignoredNormalized
+}
+
+internal fun formatReleaseNotesForDialog(rawNotes: String?): String {
+    val cleaned = rawNotes
+        ?.replace("\r\n", "\n")
+        ?.lines()
+        ?.map { line ->
+            line.trim()
+                .replace(Regex("^#{1,6}\\s+"), "")
+                .replace("**", "")
+        }
+        ?.filter { it.isNotEmpty() }
+        ?.joinToString("\n")
+        ?.trim()
+        .orEmpty()
+    if (cleaned.isEmpty()) {
+        return "包含最新功能优化与问题修复，建议更新体验。"
+    }
+    return if (cleaned.length > 600) {
+        cleaned.take(600).trimEnd() + "\n..."
+    } else {
+        cleaned
+    }
+}
+
+private fun normalizeVersionTag(tag: String): String {
+    return tag.trim().removePrefix("v").removePrefix("V").lowercase()
 }
 
 fun buildDiagnosticLogContent(

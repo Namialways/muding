@@ -11,14 +11,16 @@ data class GitHubReleaseAsset(
 data class GitHubLatestRelease(
     val tagName: String,
     val htmlUrl: String,
-    val assets: List<GitHubReleaseAsset> = emptyList()
+    val assets: List<GitHubReleaseAsset> = emptyList(),
+    val releaseNotes: String? = null
 )
 
 sealed interface AppUpdateResult {
     data class Available(
         val latestVersionName: String,
         val releaseUrl: String,
-        val apkAsset: GitHubReleaseAsset? = null
+        val apkAsset: GitHubReleaseAsset? = null,
+        val releaseNotes: String? = null
     ) : AppUpdateResult
 
     data class UpToDate(
@@ -44,7 +46,8 @@ object AppUpdateModels {
                 apkAsset = AppUpdateAssetSelector.selectBestApk(
                     assets = latestRelease.assets,
                     supportedAbis = supportedAbis
-                )
+                ),
+                releaseNotes = latestRelease.releaseNotes
             )
         } else {
             AppUpdateResult.UpToDate(currentVersionName = currentVersionName)
@@ -54,6 +57,10 @@ object AppUpdateModels {
     fun parseLatestRelease(json: String): GitHubLatestRelease {
         val root = JSONObject(json)
         val assets = root.optJSONArray("assets")
+        val rawBody = root.optString("body")
+            .replace("\r\n", "\n")
+            .trim()
+            .takeIf { it.isNotBlank() }
         return GitHubLatestRelease(
             tagName = root.optString("tag_name")
                 .takeIf { it.isNotBlank() }
@@ -78,7 +85,8 @@ object AppUpdateModels {
                         )
                     )
                 }
-            }
+            },
+            releaseNotes = rawBody
         )
     }
 

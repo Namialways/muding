@@ -30,6 +30,10 @@ Thumbs.db
 # ===== Keystore (avoid committing secrets) =====
 *.jks
 *.keystore
+*.p12
+*.pem
+*.env
+.env.*
 
 # ===== APK/AAB outputs =====
 *.apk
@@ -55,7 +59,9 @@ Thumbs.db
 # ===== Crashlytics / Firebase (if added later) =====
 com_crashlytics_export_strings.xml
 
-# ===== Cursor / Editor =====
+# ===== Cursor / Editor / Agents =====
 .cursor/
 .vscode/
+.gemini/
+.agents/
 

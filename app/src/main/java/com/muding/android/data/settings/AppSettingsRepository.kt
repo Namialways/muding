@@ -101,5 +101,10 @@ interface AppSettingsRepository {
     fun setCloudTranslationProvider(provider: CloudTranslationProvider)
     fun setBaiduTranslationCredentials(appId: String, secretKey: String)
     fun setYoudaoTranslationCredentials(appKey: String, appSecret: String)
+    fun getLastAutoUpdateCheckAtMs(): Long = 0L
+    fun setLastAutoUpdateCheckAtMs(timestampMs: Long) = Unit
+    fun getIgnoredUpdateVersionTag(): String? = null
+    fun setIgnoredUpdateVersionTag(versionTag: String?) = Unit
+
     fun resetAllSettings()
 }

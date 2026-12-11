@@ -2,6 +2,7 @@ package com.muding.android.presentation.main
 
 import com.muding.android.domain.usecase.DiagnosticEventLogger
 import com.muding.android.domain.usecase.RuntimeStorageSnapshot
+import com.muding.android.feature.update.AppUpdateModels
 import com.muding.android.feature.update.AppUpdateResult
 import com.muding.android.feature.update.GitHubReleaseAsset
 import org.junit.Assert.assertEquals
@@ -121,5 +122,49 @@ class AppSupportModelsTest {
         assertTrue(content.contains("[FloatingBallService] ballClick -> action=SCREENSHOT"))
         assertTrue(content.contains("[PermissionActivity] onActivityResult: resultCode=0, hasData=false"))
         DiagnosticEventLogger.clear()
+    }
+
+    @Test
+    fun `auto update check respects 6-hour cooldown`() {
+        val t0 = 1_700_000_000_000L
+        assertTrue(shouldRunAutoUpdateCheck(lastCheckAtMs = 0L, nowMs = t0))
+        assertFalse(shouldRunAutoUpdateCheck(lastCheckAtMs = t0, nowMs = t0 + 60_000L))
+        assertTrue(shouldRunAutoUpdateCheck(lastCheckAtMs = t0, nowMs = t0 + AUTO_UPDATE_CHECK_COOLDOWN_MS))
+    }
+
+    @Test
+    fun `startup update dialog skips ignored version and resumes for newer version`() {
+        val v120 = AppUpdateResult.Available(
+            latestVersionName = "v1.2.0",
+            releaseUrl = "https://github.com/Namialways/muding/releases/tag/v1.2.0",
+            releaseNotes = "## 更新\n- **极简主屏**"
+        )
+        val v121 = AppUpdateResult.Available(
+            latestVersionName = "v1.2.1",
+            releaseUrl = "https://github.com/Namialways/muding/releases/tag/v1.2.1"
+        )
+
+        assertTrue(shouldShowStartupUpdateDialog(v120, ignoredVersionTag = null))
+        assertFalse(shouldShowStartupUpdateDialog(v120, ignoredVersionTag = "v1.2.0"))
+        assertFalse(shouldShowStartupUpdateDialog(v120, ignoredVersionTag = "1.2.0"))
+        assertTrue(shouldShowStartupUpdateDialog(v121, ignoredVersionTag = "v1.2.0"))
+        assertFalse(shouldShowStartupUpdateDialog(AppUpdateResult.UpToDate("1.2.0"), ignoredVersionTag = null))
+        assertEquals("更新\n- 极简主屏", formatReleaseNotesForDialog(v120.releaseNotes))
+        assertTrue(formatReleaseNotesForDialog(null).contains("建议更新"))
+    }
+
+    @Test
+    fun `parseLatestRelease extracts release body notes`() {
+        val release = AppUpdateModels.parseLatestRelease(
+            """
+            {
+              "tag_name": "v1.2.0",
+              "html_url": "https://github.com/Namialways/muding/releases/tag/v1.2.0",
+              "body": "## 更新日志\r\n- 修复问题",
+              "assets": []
+            }
+            """.trimIndent()
+        )
+        assertEquals("## 更新日志\n- 修复问题", release.releaseNotes)
     }
 }

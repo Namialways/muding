@@ -1,22 +1,36 @@
 package com.muding.android.presentation.main
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -100,6 +114,10 @@ fun MainScreen(
     onShareHistory: (PinHistoryRecord) -> Unit,
     onRefreshRecords: () -> MainScreenSnapshot,
     onCheckForUpdates: suspend () -> AppUpdateResult,
+    initialLastAutoUpdateCheckAtMs: Long = 0L,
+    initialIgnoredUpdateVersionTag: String? = null,
+    onRecordAutoUpdateCheck: (Long) -> Unit = {},
+    onIgnoreUpdateVersion: (String) -> Unit = {},
     onDownloadUpdate: suspend (GitHubReleaseAsset, suspend (AppUpdateDownloadProgress) -> Unit) -> AppUpdateDownloadResult,
     onInstallUpdate: (String) -> Unit,
     onOpenReleasePage: (String) -> Unit,
@@ -145,6 +163,13 @@ fun MainScreen(
     }
     var updateDownloadUiState by remember { mutableStateOf<UpdateDownloadUiState?>(null) }
     var updateDownloadJob by remember { mutableStateOf<Job?>(null) }
+    var startupUpdatePrompt by remember { mutableStateOf<AppUpdateResult.Available?>(null) }
+    var ignoredUpdateVersionTag by remember(initialIgnoredUpdateVersionTag) {
+        mutableStateOf(initialIgnoredUpdateVersionTag)
+    }
+    var lastAutoUpdateCheckAtMs by remember(initialLastAutoUpdateCheckAtMs) {
+        mutableStateOf(initialLastAutoUpdateCheckAtMs)
+    }
     val isPreview = LocalInspectionMode.current
     val tokens = rememberMainUiTokens()
 
@@ -244,6 +269,23 @@ fun MainScreen(
             }
 
             null -> Unit
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        if (isPreview) return@LaunchedEffect
+        val nowMs = System.currentTimeMillis()
+        if (!shouldRunAutoUpdateCheck(lastCheckAtMs = lastAutoUpdateCheckAtMs, nowMs = nowMs)) {
+            return@LaunchedEffect
+        }
+        lastAutoUpdateCheckAtMs = nowMs
+        onRecordAutoUpdateCheck(nowMs)
+        val result = onCheckForUpdates()
+        if (result is AppUpdateResult.Available) {
+            updateCheckUiState = UpdateCheckUiState.fromResult(result)
+            if (shouldShowStartupUpdateDialog(result, ignoredUpdateVersionTag)) {
+                startupUpdatePrompt = result
+            }
         }
     }
 
@@ -536,4 +578,149 @@ fun MainScreen(
             )
         }
     }
+
+    startupUpdatePrompt?.let { available ->
+        StartupUpdateDialog(
+            currentVersionName = appVersionName,
+            update = available,
+            onUpdateNow = {
+                startupUpdatePrompt = null
+                val asset = available.apkAsset
+                if (asset != null) {
+                    downloadAndInstallUpdate(asset)
+                } else {
+                    onOpenReleasePage(available.releaseUrl)
+                }
+            },
+            onLater = {
+                startupUpdatePrompt = null
+            },
+            onIgnoreVersion = {
+                startupUpdatePrompt = null
+                ignoredUpdateVersionTag = available.latestVersionName
+                onIgnoreUpdateVersion(available.latestVersionName)
+            }
+        )
+    }
+
+    updateDownloadUiState?.let { state ->
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text("正在下载更新") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = state.assetName,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = tokens.palette.title
+                    )
+                    val progress = state.progress
+                    if (progress == null) {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    } else {
+                        LinearProgressIndicator(
+                            progress = progress,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    Text(
+                        text = state.progressLabel,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = tokens.palette.body
+                    )
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                OutlinedButton(onClick = { cancelUpdateDownload() }) {
+                    Text("取消")
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun StartupUpdateDialog(
+    currentVersionName: String,
+    update: AppUpdateResult.Available,
+    onUpdateNow: () -> Unit,
+    onLater: () -> Unit,
+    onIgnoreVersion: () -> Unit
+) {
+    val tokens = rememberMainUiTokens()
+    val sizeLabel = update.apkAsset?.sizeBytes?.takeIf { it > 0L }?.let(::formatFileSize)
+    val metaLine = buildString {
+        append("当前 v${currentVersionName.removePrefix("v")}")
+        if (sizeLabel != null) {
+            append(" · 安装包约 $sizeLabel")
+        }
+    }
+    val formattedNotes = remember(update.releaseNotes) {
+        formatReleaseNotesForDialog(update.releaseNotes)
+    }
+
+    AlertDialog(
+        onDismissRequest = onLater,
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = "发现新版本 ${update.latestVersionName}",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = tokens.palette.title
+                )
+                Text(
+                    text = metaLine,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = tokens.palette.body
+                )
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    color = tokens.palette.surfaceMuted
+                ) {
+                    Text(
+                        text = formattedNotes,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 220.dp)
+                            .verticalScroll(rememberScrollState())
+                            .padding(12.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = tokens.palette.title
+                    )
+                }
+                TextButton(
+                    onClick = onIgnoreVersion,
+                    modifier = Modifier.align(Alignment.Start)
+                ) {
+                    Text(
+                        text = "忽略此版本",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = tokens.palette.body
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = onUpdateNow) {
+                Icon(
+                    imageVector = Icons.Default.Download,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(if (update.apkAsset != null) "立即更新" else "前往发布页")
+            }
+        },
+        dismissButton = {
+            OutlinedButton(onClick = onLater) {
+                Text("稍后再说")
+            }
+        }
+    )
 }

@@ -341,6 +341,29 @@ class CaptureFlowSettings private constructor(
             .apply()
     }
 
+    fun getLastAutoUpdateCheckAtMs(): Long {
+        return prefs.getLong(KEY_LAST_AUTO_UPDATE_CHECK_AT_MS, 0L)
+    }
+
+    fun setLastAutoUpdateCheckAtMs(timestampMs: Long) {
+        prefs.edit().putLong(KEY_LAST_AUTO_UPDATE_CHECK_AT_MS, timestampMs.coerceAtLeast(0L)).apply()
+    }
+
+    fun getIgnoredUpdateVersionTag(): String? {
+        return prefs.getString(KEY_IGNORED_UPDATE_VERSION_TAG, null)?.trim()?.takeIf { it.isNotBlank() }
+    }
+
+    fun setIgnoredUpdateVersionTag(versionTag: String?) {
+        val clean = versionTag?.trim()?.takeIf { it.isNotBlank() }
+        prefs.edit().apply {
+            if (clean == null) {
+                remove(KEY_IGNORED_UPDATE_VERSION_TAG)
+            } else {
+                putString(KEY_IGNORED_UPDATE_VERSION_TAG, clean)
+            }
+        }.apply()
+    }
+
     fun clearAll() {
         prefs.edit().clear().apply()
     }
@@ -404,6 +427,8 @@ class CaptureFlowSettings private constructor(
         private const val KEY_BAIDU_TRANSLATION_SECRET_KEY = "baidu_translation_secret_key"
         private const val KEY_YOUDAO_TRANSLATION_APP_KEY = "youdao_translation_app_key"
         private const val KEY_YOUDAO_TRANSLATION_APP_SECRET = "youdao_translation_app_secret"
+        private const val KEY_LAST_AUTO_UPDATE_CHECK_AT_MS = "last_auto_update_check_at_ms"
+        private const val KEY_IGNORED_UPDATE_VERSION_TAG = "ignored_update_version_tag"
         private const val MAX_EDITOR_COLOR_SWATCHES = 3
     }
 }
