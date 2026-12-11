@@ -111,13 +111,15 @@ fun TranslationSettingsPage(
             .fillMaxSize()
             .padding(horizontal = tokens.spacing.pageGutter),
         verticalArrangement = Arrangement.spacedBy(tokens.spacing.sectionGap),
-        contentPadding = PaddingValues(vertical = 20.dp)
+        contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp)
     ) {
-        item {
-            SectionHeader(
-                title = title,
-                description = description
-            )
+        if (title.isNotBlank() || description.isNotBlank()) {
+            item {
+                SectionHeader(
+                    title = title,
+                    description = description
+                )
+            }
         }
 
         item {

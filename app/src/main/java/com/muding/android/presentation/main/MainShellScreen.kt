@@ -1,20 +1,24 @@
 package com.muding.android.presentation.main
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -24,7 +28,9 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.unit.dp
@@ -52,6 +58,7 @@ fun MainScreen(
     hasOverlayPermission: Boolean,
     hasNotificationPermission: Boolean,
     floatingBallRunning: Boolean,
+    recordsRefreshTick: Int,
     initialAction: CaptureResultAction,
     initialFloatingBallClickAction: FloatingBallClickAction,
     initialScaleMode: PinScaleMode,
@@ -100,13 +107,13 @@ fun MainScreen(
     onExportDiagnostics: (MainScreenSnapshot, PermissionSupportUiState, UpdateCheckUiState) -> Unit,
     onRequestPermission: () -> Unit,
     onRequestNotificationPermission: () -> Unit,
-    onOpenGalleryPin: () -> Unit,
-    onOpenGalleryOcr: () -> Unit,
-    onOpenClipboardTextPin: () -> Unit,
     onSetFloatingBallEnabled: (Boolean) -> Unit
 ) {
-    var currentDestination by remember { mutableStateOf(MainDestination.HOME) }
+    var currentDestination by remember { mutableStateOf(MainDestination.RECORDS) }
     var currentSettingsSection by remember { mutableStateOf<SettingsSection?>(null) }
+    var selectedRecordId by rememberSaveable { mutableStateOf<String?>(null) }
+    var searchExpanded by rememberSaveable { mutableStateOf(false) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     var permissionGranted by remember { mutableStateOf(hasOverlayPermission) }
     var selectedAction by remember { mutableStateOf(initialAction) }
@@ -155,6 +162,12 @@ fun MainScreen(
             targetDestination = destination
         )
         currentDestination = selection.destination
+        if (destination != MainDestination.SETTINGS) {
+            currentSettingsSection = null
+        } else {
+            searchExpanded = false
+            searchQuery = ""
+        }
         if (selection.refreshRecords && !isPreview) {
             refreshRecordsAsync()
         }
@@ -234,10 +247,17 @@ fun MainScreen(
         }
     }
 
-    LaunchedEffect(hasOverlayPermission) {
+    LaunchedEffect(hasOverlayPermission, recordsRefreshTick) {
         permissionGranted = hasOverlayPermission
         if (!isPreview) {
             refreshRecordsAsync()
+        }
+    }
+
+    val selectedRecord = snapshot.pinHistoryRecords.firstOrNull { it.id == selectedRecordId }
+    LaunchedEffect(selectedRecordId, selectedRecord) {
+        if (selectedRecordId != null && selectedRecord == null) {
+            selectedRecordId = null
         }
     }
 
@@ -246,116 +266,140 @@ fun MainScreen(
         notificationPermissionGranted = hasNotificationPermission
     )
 
-    BackHandler(
-        enabled = currentDestination == MainDestination.SETTINGS && currentSettingsSection != null
-    ) {
-        currentSettingsSection = null
+    val isShowingDetail = currentDestination == MainDestination.RECORDS && selectedRecord != null
+    val isInSettings = currentDestination == MainDestination.SETTINGS
+
+    BackHandler(enabled = isShowingDetail || isInSettings || searchExpanded) {
+        when {
+            isShowingDetail -> selectedRecordId = null
+            isInSettings && currentSettingsSection != null -> currentSettingsSection = null
+            isInSettings -> selectDestination(MainDestination.RECORDS)
+            searchExpanded -> {
+                searchExpanded = false
+                searchQuery = ""
+            }
+        }
     }
 
     val topBarTitle = when {
-        currentDestination == MainDestination.SETTINGS && currentSettingsSection != null ->
-            currentSettingsSection?.title.orEmpty()
-
-        else -> currentDestination.title
+        isShowingDetail -> "记录详情"
+        isInSettings && currentSettingsSection != null -> currentSettingsSection?.title.orEmpty()
+        isInSettings -> MainDestination.SETTINGS.title
+        else -> MainDestination.RECORDS.title
     }
 
     Scaffold(
         containerColor = tokens.palette.pageBackground,
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = topBarTitle,
-                        color = tokens.palette.title
+            if (!isInSettings && !isShowingDetail && searchExpanded) {
+                TopAppBar(
+                    title = {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedTextField(
+                                value = searchQuery,
+                                onValueChange = { searchQuery = it },
+                                modifier = Modifier.weight(1f),
+                                singleLine = true,
+                                shape = RoundedCornerShape(999.dp),
+                                textStyle = MaterialTheme.typography.bodyMedium,
+                                placeholder = {
+                                    Text(
+                                        text = "搜索文字、来源或名称",
+                                        style = MaterialTheme.typography.bodyMedium
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(Icons.Default.Search, contentDescription = null)
+                                },
+                                trailingIcon = {
+                                    if (searchQuery.isNotEmpty()) {
+                                        IconButton(onClick = { searchQuery = "" }) {
+                                            Icon(Icons.Default.Close, contentDescription = "清空")
+                                        }
+                                    }
+                                },
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = tokens.palette.surfaceStrong,
+                                    unfocusedContainerColor = tokens.palette.surfaceStrong,
+                                    focusedBorderColor = tokens.palette.accent,
+                                    unfocusedBorderColor = tokens.palette.outline
+                                )
+                            )
+                            TextButton(
+                                onClick = {
+                                    searchExpanded = false
+                                    searchQuery = ""
+                                }
+                            ) {
+                                Text("取消")
+                            }
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = tokens.palette.pageBackground
                     )
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = tokens.palette.pageBackground,
-                    titleContentColor = tokens.palette.title,
-                    navigationIconContentColor = tokens.palette.title
-                ),
-                navigationIcon = {
-                    if (currentDestination == MainDestination.SETTINGS && currentSettingsSection != null) {
-                        IconButton(onClick = { currentSettingsSection = null }) {
-                            Icon(Icons.Default.ArrowBack, contentDescription = "返回")
+                )
+            } else {
+                TopAppBar(
+                    title = {
+                        Text(
+                            text = topBarTitle,
+                            color = tokens.palette.title
+                        )
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = tokens.palette.pageBackground,
+                        titleContentColor = tokens.palette.title,
+                        navigationIconContentColor = tokens.palette.title,
+                        actionIconContentColor = tokens.palette.title
+                    ),
+                    navigationIcon = {
+                        if (isShowingDetail || isInSettings) {
+                            IconButton(
+                                onClick = {
+                                    when {
+                                        isShowingDetail -> selectedRecordId = null
+                                        currentSettingsSection != null -> currentSettingsSection = null
+                                        else -> selectDestination(MainDestination.RECORDS)
+                                    }
+                                }
+                            ) {
+                                Icon(Icons.Default.ArrowBack, contentDescription = "返回")
+                            }
+                        }
+                    },
+                    actions = {
+                        if (!isInSettings && !isShowingDetail) {
+                            IconButton(onClick = { searchExpanded = true }) {
+                                Icon(Icons.Default.Search, contentDescription = "搜索记录")
+                            }
+                            IconButton(onClick = { selectDestination(MainDestination.SETTINGS) }) {
+                                Icon(Icons.Default.Settings, contentDescription = "打开设置")
+                            }
                         }
                     }
-                }
-            )
-        },
-        bottomBar = {
-            NavigationBar(
-                containerColor = tokens.palette.surfaceStrong,
-                tonalElevation = 0.dp
-            ) {
-                NavigationBarItem(
-                    selected = currentDestination == MainDestination.HOME,
-                    onClick = { selectDestination(MainDestination.HOME) },
-                    colors = NavigationBarItemDefaults.colors(
-                        indicatorColor = tokens.palette.surfaceAccent
-                    ),
-                    icon = { Icon(Icons.Default.Home, contentDescription = null) },
-                    label = { Text("首页") }
-                )
-                NavigationBarItem(
-                    selected = currentDestination == MainDestination.RECORDS,
-                    onClick = { selectDestination(MainDestination.RECORDS) },
-                    colors = NavigationBarItemDefaults.colors(
-                        indicatorColor = tokens.palette.surfaceAccent
-                    ),
-                    icon = { Icon(Icons.Default.History, contentDescription = null) },
-                    label = { Text("记录") }
-                )
-                NavigationBarItem(
-                    selected = currentDestination == MainDestination.SETTINGS,
-                    onClick = { selectDestination(MainDestination.SETTINGS) },
-                    colors = NavigationBarItemDefaults.colors(
-                        indicatorColor = tokens.palette.surfaceAccent
-                    ),
-                    icon = { Icon(Icons.Default.Settings, contentDescription = null) },
-                    label = { Text("设置") }
                 )
             }
         }
     ) { paddingValues ->
-        when (currentDestination) {
-            MainDestination.HOME -> HomeDashboardScreen(
+        when {
+            isShowingDetail && selectedRecord != null -> RecordDetailScreen(
                 modifier = Modifier.padding(paddingValues),
-                permissionGranted = permissionGranted,
-                notificationPermissionGranted = hasNotificationPermission,
-                floatingBallRunning = floatingBallRunning,
-                showFirstRunGuide = onboardingGuideState.shouldShowHomeGuide(
-                    isOnHomeDestination = currentDestination == MainDestination.HOME
-                ),
-                onOpenGalleryPin = onOpenGalleryPin,
-                onOpenGalleryOcr = onOpenGalleryOcr,
-                onOpenClipboardTextPin = onOpenClipboardTextPin,
-                onRequestPermission = onRequestPermission,
-                onRequestNotificationPermission = onRequestNotificationPermission,
-                onSetFloatingBallEnabled = onSetFloatingBallEnabled,
-                onDismissFirstRunGuide = {
-                    onboardingGuideState = onboardingGuideState.markHomeGuideSeen()
-                    onHomeOnboardingGuideSeen()
+                record = selectedRecord,
+                onRestore = { onRestoreHistory(selectedRecord) },
+                onEdit = { onEditHistory(selectedRecord) },
+                onSaveToGallery = { onSaveHistoryToGallery(selectedRecord) },
+                onShare = { onShareHistory(selectedRecord) },
+                onDelete = {
+                    runRecordsMutation { onDeleteHistory(selectedRecord) }
+                    selectedRecordId = null
                 }
             )
 
-            MainDestination.RECORDS -> RecordsScreen(
-                modifier = Modifier.padding(paddingValues),
-                snapshot = snapshot,
-                recordsLoading = recordsLoading,
-                onRefreshRecords = { refreshRecordsAsync() },
-                onDeleteHistory = { runRecordsMutation { onDeleteHistory(it) } },
-                onRestoreHistory = onRestoreHistory,
-                onEditHistory = onEditHistory,
-                onSaveHistoryToGallery = onSaveHistoryToGallery,
-                onShareHistory = onShareHistory,
-                onOpenStorageSettings = {
-                    currentDestination = MainDestination.SETTINGS
-                    currentSettingsSection = SettingsSection.STORAGE_AND_RECORDS
-                }
-            )
-
-            MainDestination.SETTINGS -> SettingsScreen(
+            isInSettings -> SettingsScreen(
                 modifier = Modifier.padding(paddingValues),
                 selectedSection = currentSettingsSection,
                 permissionGranted = permissionGranted,
@@ -463,6 +507,32 @@ fun MainScreen(
                     recordsLoading = true
                     onResetApplication()
                 }
+            )
+
+            else -> RecordsScreen(
+                modifier = Modifier.padding(paddingValues),
+                permissionGranted = permissionGranted,
+                notificationPermissionGranted = hasNotificationPermission,
+                floatingBallRunning = floatingBallRunning,
+                showFirstRunGuide = onboardingGuideState.shouldShowHomeGuide(
+                    isOnHomeDestination = currentDestination == MainDestination.RECORDS
+                ),
+                searchQuery = searchQuery,
+                snapshot = snapshot,
+                recordsLoading = recordsLoading,
+                onRequestPermission = onRequestPermission,
+                onRequestNotificationPermission = onRequestNotificationPermission,
+                onSetFloatingBallEnabled = onSetFloatingBallEnabled,
+                onDismissFirstRunGuide = {
+                    onboardingGuideState = onboardingGuideState.markHomeGuideSeen()
+                    onHomeOnboardingGuideSeen()
+                },
+                onDeleteHistory = { runRecordsMutation { onDeleteHistory(it) } },
+                onRestoreHistory = onRestoreHistory,
+                onEditHistory = onEditHistory,
+                onSaveHistoryToGallery = onSaveHistoryToGallery,
+                onShareHistory = onShareHistory,
+                onOpenDetail = { record -> selectedRecordId = record.id }
             )
         }
     }

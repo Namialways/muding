@@ -12,6 +12,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.app.ActivityCompat
@@ -43,10 +44,7 @@ import com.muding.android.presentation.main.MainScreenSnapshot
 import com.muding.android.presentation.main.PermissionSupportUiState
 import com.muding.android.presentation.main.UpdateCheckUiState
 import com.muding.android.presentation.main.buildDiagnosticLogContent
-import com.muding.android.presentation.source.ClipboardTextPinActivity
 import com.muding.android.presentation.source.FloatingBallImagePickerActivity
-import com.muding.android.presentation.source.GalleryOcrActivity
-import com.muding.android.presentation.source.GalleryPinActivity
 import com.muding.android.presentation.theme.MudingTheme
 import com.muding.android.service.FloatingBallService
 import kotlinx.coroutines.launch
@@ -73,6 +71,7 @@ class MainActivity : ComponentActivity() {
     private var hasOverlayPermission by mutableStateOf(false)
     private var hasNotificationPermission by mutableStateOf(true)
     private var hasRequestedNotificationPermission = false
+    private var recordsRefreshTick by mutableIntStateOf(0)
     private var floatingBallSettings by mutableStateOf(defaultFloatingBallSettings())
     private var onboardingGuideProgress by mutableStateOf(defaultOnboardingGuideProgress())
 
@@ -139,6 +138,7 @@ class MainActivity : ComponentActivity() {
                     hasOverlayPermission = hasOverlayPermission,
                     hasNotificationPermission = hasNotificationPermission,
                     floatingBallRunning = floatingBallRunning,
+                    recordsRefreshTick = recordsRefreshTick,
                     initialAction = settingsRepository.getCaptureResultAction(),
                     initialFloatingBallClickAction = settingsRepository.getFloatingBallClickAction(),
                     initialScaleMode = settingsRepository.getPinScaleMode(),
@@ -313,15 +313,6 @@ class MainActivity : ComponentActivity() {
                     onRequestNotificationPermission = {
                         requestNotificationPermission()
                     },
-                    onOpenGalleryPin = {
-                        openGalleryPinPicker()
-                    },
-                    onOpenGalleryOcr = {
-                        openGalleryOcr()
-                    },
-                    onOpenClipboardTextPin = {
-                        openClipboardTextPin()
-                    },
                     onSetFloatingBallEnabled = { enabled ->
                         setFloatingBallEnabled(enabled)
                     }
@@ -333,6 +324,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         syncPermissionStates()
+        recordsRefreshTick++
         if (shouldAutoStartFloatingBall(hasOverlayPermission, settingsRepository.isFloatingBallEnabled())) {
             startFloatingBallService()
         }
@@ -404,18 +396,6 @@ class MainActivity : ComponentActivity() {
     private fun startFloatingBallService() {
         val intent = Intent(this, FloatingBallService::class.java)
         startService(intent)
-    }
-
-    private fun openGalleryPinPicker() {
-        startActivity(Intent(this, GalleryPinActivity::class.java))
-    }
-
-    private fun openGalleryOcr() {
-        startActivity(Intent(this, GalleryOcrActivity::class.java))
-    }
-
-    private fun openClipboardTextPin() {
-        startActivity(Intent(this, ClipboardTextPinActivity::class.java))
     }
 
     private fun openFloatingBallImagePicker() {

@@ -14,8 +14,7 @@ import java.util.Locale
 enum class MainDestination(
     val title: String
 ) {
-    HOME("首页"),
-    RECORDS("记录"),
+    RECORDS("幕钉"),
     SETTINGS("设置")
 }
 
@@ -68,7 +67,7 @@ enum class RecordsFilter(
     ALL("全部", ""),
     IMAGES("图片", ""),
     TEXT("文字", ""),
-    EDITABLE("可继续编辑", "")
+    EDITABLE("可编辑", "")
 }
 
 enum class RecordsSortOrder(
@@ -79,6 +78,19 @@ enum class RecordsSortOrder(
     SOURCE("来源"),
     EDITABLE("可编辑优先")
 }
+
+enum class RecordDateBucket(
+    val label: String
+) {
+    TODAY("今天"),
+    YESTERDAY("昨天"),
+    EARLIER("更早")
+}
+
+data class RecordDateSection(
+    val bucket: RecordDateBucket,
+    val items: List<PinHistoryListItemUiModel>
+)
 
 data class MainScreenSnapshot(
     val sessionFileCount: Int,
@@ -128,12 +140,63 @@ data class RecordsComputedState(
 }
 
 private val timestampFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
+private val compactTimeFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+private val compactDateFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("MM-dd")
 private val systemZoneId: ZoneId = ZoneId.systemDefault()
 
 fun formatTimestamp(timestamp: Long): String {
     return Instant.ofEpochMilli(timestamp)
         .atZone(systemZoneId)
         .format(timestampFormatter)
+}
+
+fun resolveRecordDateBucket(
+    timestampMillis: Long,
+    nowMillis: Long = System.currentTimeMillis(),
+    zoneId: ZoneId = systemZoneId
+): RecordDateBucket {
+    val recordDate = Instant.ofEpochMilli(timestampMillis).atZone(zoneId).toLocalDate()
+    val today = Instant.ofEpochMilli(nowMillis).atZone(zoneId).toLocalDate()
+    return when {
+        !recordDate.isBefore(today) -> RecordDateBucket.TODAY
+        recordDate == today.minusDays(1) -> RecordDateBucket.YESTERDAY
+        else -> RecordDateBucket.EARLIER
+    }
+}
+
+fun formatCompactRecordTime(
+    timestampMillis: Long,
+    bucket: RecordDateBucket,
+    zoneId: ZoneId = systemZoneId
+): String {
+    val zoned = Instant.ofEpochMilli(timestampMillis).atZone(zoneId)
+    return when (bucket) {
+        RecordDateBucket.TODAY,
+        RecordDateBucket.YESTERDAY -> zoned.format(compactTimeFormatter)
+        RecordDateBucket.EARLIER -> zoned.format(compactDateFormatter)
+    }
+}
+
+fun groupRecordsByDate(
+    items: List<PinHistoryListItemUiModel>,
+    nowMillis: Long = System.currentTimeMillis(),
+    zoneId: ZoneId = systemZoneId
+): List<RecordDateSection> {
+    if (items.isEmpty()) {
+        return emptyList()
+    }
+    val grouped = LinkedHashMap<RecordDateBucket, MutableList<PinHistoryListItemUiModel>>()
+    items.forEach { item ->
+        val bucket = resolveRecordDateBucket(
+            timestampMillis = item.rawRecord.createdAt,
+            nowMillis = nowMillis,
+            zoneId = zoneId
+        )
+        grouped.getOrPut(bucket) { mutableListOf() }.add(item)
+    }
+    return grouped.map { (bucket, records) ->
+        RecordDateSection(bucket = bucket, items = records)
+    }
 }
 
 fun formatFileSize(bytes: Long): String {

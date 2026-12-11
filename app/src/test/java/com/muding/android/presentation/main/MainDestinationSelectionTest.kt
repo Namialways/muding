@@ -8,9 +8,9 @@ import org.junit.Test
 class MainDestinationSelectionTest {
 
     @Test
-    fun `entering records from another destination requests records refresh`() {
+    fun `returning to records from settings requests records refresh`() {
         val result = selectMainDestination(
-            currentDestination = MainDestination.HOME,
+            currentDestination = MainDestination.SETTINGS,
             targetDestination = MainDestination.RECORDS
         )
 
@@ -30,7 +30,7 @@ class MainDestinationSelectionTest {
     }
 
     @Test
-    fun `selecting other destinations does not request records refresh`() {
+    fun `entering settings from records does not request records refresh`() {
         val result = selectMainDestination(
             currentDestination = MainDestination.RECORDS,
             targetDestination = MainDestination.SETTINGS

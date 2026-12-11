@@ -2,10 +2,14 @@ package com.muding.android.presentation.main
 
 import com.muding.android.domain.usecase.CaptureResultAction
 import com.muding.android.domain.usecase.FloatingBallClickAction
+import com.muding.android.domain.usecase.PinHistoryRecord
+import com.muding.android.domain.usecase.PinHistorySourceType
 import com.muding.android.domain.usecase.PinScaleMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.LocalDateTime
+import java.time.ZoneOffset
 
 class MainUiModelsTest {
 
@@ -88,5 +92,65 @@ class MainUiModelsTest {
     fun floatingBallClickActionLabel_returnsUserFacingActionName() {
         assertEquals("截图", floatingBallClickActionLabel(FloatingBallClickAction.SCREENSHOT))
         assertEquals("翻译", floatingBallClickActionLabel(FloatingBallClickAction.TRANSLATE))
+    }
+
+    @Test
+    fun recordDateGrouping_splitsTodayYesterdayAndEarlierWithCompactTimes() {
+        val zone = ZoneOffset.UTC
+        val now = LocalDateTime.of(2026, 12, 11, 18, 0).toInstant(zone).toEpochMilli()
+        val todayTs = LocalDateTime.of(2026, 12, 11, 17, 46).toInstant(zone).toEpochMilli()
+        val yesterdayTs = LocalDateTime.of(2026, 12, 10, 9, 15).toInstant(zone).toEpochMilli()
+        val earlierTs = LocalDateTime.of(2026, 12, 8, 21, 5).toInstant(zone).toEpochMilli()
+
+        assertEquals(RecordDateBucket.TODAY, resolveRecordDateBucket(todayTs, now, zone))
+        assertEquals(RecordDateBucket.YESTERDAY, resolveRecordDateBucket(yesterdayTs, now, zone))
+        assertEquals(RecordDateBucket.EARLIER, resolveRecordDateBucket(earlierTs, now, zone))
+
+        assertEquals("17:46", formatCompactRecordTime(todayTs, RecordDateBucket.TODAY, zone))
+        assertEquals("09:15", formatCompactRecordTime(yesterdayTs, RecordDateBucket.YESTERDAY, zone))
+        assertEquals("12-08", formatCompactRecordTime(earlierTs, RecordDateBucket.EARLIER, zone))
+
+        val records = listOf(
+            PinHistoryRecord(
+                id = "1",
+                imageUri = "file:///1.png",
+                annotationSessionId = null,
+                createdAt = todayTs,
+                sourceType = PinHistorySourceType.SCREENSHOT,
+                displayName = null,
+                textPreview = null,
+                widthPx = null,
+                heightPx = null
+            ),
+            PinHistoryRecord(
+                id = "2",
+                imageUri = "file:///2.png",
+                annotationSessionId = null,
+                createdAt = yesterdayTs,
+                sourceType = PinHistorySourceType.SCREENSHOT,
+                displayName = null,
+                textPreview = null,
+                widthPx = null,
+                heightPx = null
+            ),
+            PinHistoryRecord(
+                id = "3",
+                imageUri = "file:///3.png",
+                annotationSessionId = null,
+                createdAt = earlierTs,
+                sourceType = PinHistorySourceType.SCREENSHOT,
+                displayName = null,
+                textPreview = null,
+                widthPx = null,
+                heightPx = null
+            )
+        )
+        val computed = buildRecordsComputedState(records, RecordsFilter.ALL, RecordsSortOrder.NEWEST, "")
+        val sections = groupRecordsByDate(computed.filteredRecords, nowMillis = now, zoneId = zone)
+
+        assertEquals(listOf(RecordDateBucket.TODAY, RecordDateBucket.YESTERDAY, RecordDateBucket.EARLIER), sections.map { it.bucket })
+        assertEquals(listOf("1"), sections[0].items.map { it.id })
+        assertEquals(listOf("2"), sections[1].items.map { it.id })
+        assertEquals(listOf("3"), sections[2].items.map { it.id })
     }
 }

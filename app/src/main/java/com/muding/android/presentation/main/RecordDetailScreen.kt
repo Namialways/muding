@@ -12,13 +12,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -32,7 +30,6 @@ import com.muding.android.domain.usecase.PinHistoryRecord
 fun RecordDetailScreen(
     modifier: Modifier = Modifier,
     record: PinHistoryRecord,
-    onBack: () -> Unit,
     onRestore: () -> Unit,
     onEdit: () -> Unit,
     onSaveToGallery: () -> Unit,
@@ -46,63 +43,15 @@ fun RecordDetailScreen(
             .fillMaxSize()
             .padding(horizontal = tokens.spacing.pageGutter),
         verticalArrangement = Arrangement.spacedBy(tokens.spacing.sectionGap),
-        contentPadding = PaddingValues(vertical = 20.dp)
+        contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp)
     ) {
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.Default.ArrowBack, contentDescription = "返回")
-                }
-                SectionHeader(
-                    title = "记录详情",
-                    description = historySourceLabel(record.sourceType)
-                )
-            }
-        }
-
         item {
             RecordThumbnail(
                 imageUri = record.imageUri,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(220.dp)
+                    .height(260.dp)
             )
-        }
-
-        item {
-            SettingGroup(title = "基本信息") {
-                Text(
-                    text = record.displayName ?: record.imageUri.substringAfterLast('/'),
-                    style = MaterialTheme.typography.titleLarge,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                InlineValueRow(label = "时间", value = formatTimestamp(record.createdAt))
-                InlineValueRow(label = "来源", value = historySourceLabel(record.sourceType))
-                InlineValueRow(
-                    label = "编辑状态",
-                    value = if (record.annotationSessionId.isNullOrBlank()) "无工程" else "可继续编辑"
-                )
-                record.widthPx?.let { width ->
-                    val height = record.heightPx ?: return@let
-                    InlineValueRow(label = "尺寸", value = "${width} x $height")
-                }
-            }
-        }
-
-        record.textPreview?.takeIf { it.isNotBlank() }?.let { preview ->
-            item {
-                SettingGroup(title = "文字摘要") {
-                    Text(
-                        text = preview,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = tokens.palette.body
-                    )
-                }
-            }
         }
 
         item {
@@ -141,6 +90,41 @@ fun RecordDetailScreen(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text("分享图片")
+                }
+            }
+        }
+
+        record.textPreview?.takeIf { it.isNotBlank() }?.let { preview ->
+            item {
+                SettingGroup(title = "文字摘要") {
+                    Text(
+                        text = preview,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = tokens.palette.body
+                    )
+                }
+            }
+        }
+
+        item {
+            SettingGroup(title = "信息") {
+                record.displayName?.takeIf { it.isNotBlank() }?.let { name ->
+                    Text(
+                        text = name,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                InlineValueRow(label = "时间", value = formatTimestamp(record.createdAt))
+                InlineValueRow(label = "来源", value = historySourceLabel(record.sourceType))
+                InlineValueRow(
+                    label = "编辑状态",
+                    value = if (record.annotationSessionId.isNullOrBlank()) "无工程" else "可继续编辑"
+                )
+                record.widthPx?.let { width ->
+                    val height = record.heightPx ?: return@let
+                    InlineValueRow(label = "尺寸", value = "${width} × $height")
                 }
             }
         }

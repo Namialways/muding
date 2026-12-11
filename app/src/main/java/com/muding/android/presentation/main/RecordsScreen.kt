@@ -1,48 +1,90 @@
 package com.muding.android.presentation.main
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BrokenImage
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.muding.android.domain.usecase.PinHistoryRecord
+import com.muding.android.domain.usecase.PinHistorySourceType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 @Composable
 fun RecordsScreen(
     modifier: Modifier = Modifier,
+    permissionGranted: Boolean,
+    notificationPermissionGranted: Boolean,
+    floatingBallRunning: Boolean,
+    showFirstRunGuide: Boolean,
+    searchQuery: String,
     snapshot: MainScreenSnapshot,
     recordsLoading: Boolean,
-    onRefreshRecords: () -> Unit,
+    onRequestPermission: () -> Unit,
+    onRequestNotificationPermission: () -> Unit,
+    onSetFloatingBallEnabled: (Boolean) -> Unit,
+    onDismissFirstRunGuide: () -> Unit,
     onDeleteHistory: (PinHistoryRecord) -> Unit,
     onRestoreHistory: (PinHistoryRecord) -> Unit,
     onEditHistory: (PinHistoryRecord) -> Unit,
     onSaveHistoryToGallery: (PinHistoryRecord) -> Unit,
     onShareHistory: (PinHistoryRecord) -> Unit,
-    onOpenStorageSettings: () -> Unit
+    onOpenDetail: (PinHistoryRecord) -> Unit
 ) {
     var selectedFilter by rememberSaveable { mutableStateOf(RecordsFilter.ALL) }
     var selectedSort by rememberSaveable { mutableStateOf(RecordsSortOrder.NEWEST) }
-    var searchQuery by rememberSaveable { mutableStateOf("") }
-    var selectedRecordId by rememberSaveable { mutableStateOf<String?>(null) }
 
     val recordsState by produceState(
         initialValue = buildRecordsComputedState(
@@ -66,124 +108,471 @@ fun RecordsScreen(
         }
     }
 
-    val selectedRecord = recordsState.allRecords.firstOrNull { it.id == selectedRecordId }?.rawRecord
-    LaunchedEffect(selectedRecordId, selectedRecord) {
-        if (selectedRecordId != null && selectedRecord == null) {
-            selectedRecordId = null
+    val tokens = rememberMainUiTokens()
+    val useDateGrouping = selectedSort == RecordsSortOrder.NEWEST || selectedSort == RecordsSortOrder.OLDEST
+    val dateSections = remember(recordsState.filteredRecords, useDateGrouping) {
+        if (useDateGrouping) {
+            groupRecordsByDate(recordsState.filteredRecords)
+        } else {
+            emptyList()
         }
     }
-
-    if (selectedRecord != null) {
-        RecordDetailScreen(
-            modifier = modifier,
-            record = selectedRecord,
-            onBack = { selectedRecordId = null },
-            onRestore = { onRestoreHistory(selectedRecord) },
-            onEdit = { onEditHistory(selectedRecord) },
-            onSaveToGallery = { onSaveHistoryToGallery(selectedRecord) },
-            onShare = { onShareHistory(selectedRecord) },
-            onDelete = {
-                onDeleteHistory(selectedRecord)
-                selectedRecordId = null
-            }
-        )
-        return
-    }
-
-    val tokens = rememberMainUiTokens()
-    val criteriaSummary = recordsCriteriaSummary(
-        filter = selectedFilter,
-        sort = selectedSort,
-        query = searchQuery
-    )
 
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
             .padding(horizontal = tokens.spacing.pageGutter),
-        verticalArrangement = Arrangement.spacedBy(tokens.spacing.sectionGap),
-        contentPadding = PaddingValues(vertical = 20.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp)
     ) {
-        item {
-            SectionHeader(
-                title = "记录",
-                description = "把历史贴图当作工作列表来查找、恢复和继续编辑。"
+        item(key = "floating_ball_strip") {
+            FloatingBallStatusStrip(
+                permissionGranted = permissionGranted,
+                notificationPermissionGranted = notificationPermissionGranted,
+                floatingBallRunning = floatingBallRunning,
+                onRequestPermission = onRequestPermission,
+                onRequestNotificationPermission = onRequestNotificationPermission,
+                onSetFloatingBallEnabled = onSetFloatingBallEnabled
             )
         }
 
-        item {
-            RecordsToolbar(
-                searchQuery = searchQuery,
-                selectedFilter = selectedFilter,
-                selectedSort = selectedSort,
-                filterCounts = recordsState.filterCounts,
-                onSearchQueryChange = { searchQuery = it },
-                onSelectFilter = { selectedFilter = it },
-                onSelectSort = { selectedSort = it },
-                onRefreshRecords = onRefreshRecords,
-                onOpenStorageSettings = onOpenStorageSettings
-            )
-        }
-
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = "结果",
-                    style = MaterialTheme.typography.titleLarge
-                )
-                Text(
-                    text = "${recordsState.filteredRecords.size} 条记录",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = tokens.palette.body
-                )
-                Text(
-                    text = criteriaSummary,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = tokens.palette.body
-                )
+        if (showFirstRunGuide) {
+            item(key = "onboarding_banner") {
+                CompactOnboardingBanner(onDismiss = onDismissFirstRunGuide)
             }
         }
 
-        if (recordsLoading) {
-            item {
+        item(key = "filter_sort_bar") {
+            CompactFilterAndSortBar(
+                selectedFilter = selectedFilter,
+                selectedSort = selectedSort,
+                onSelectFilter = { selectedFilter = it },
+                onSelectSort = { selectedSort = it }
+            )
+        }
+
+        if (recordsLoading && snapshot.pinHistoryRecords.isEmpty()) {
+            item(key = "loading_indicator") {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 12.dp),
+                        .padding(vertical = 48.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    CircularProgressIndicator()
+                    CircularProgressIndicator(strokeWidth = 2.5.dp)
+                }
+            }
+        } else if (snapshot.pinHistoryRecords.isEmpty()) {
+            item(key = "empty_all") {
+                MinimalEmptyState(
+                    title = "还没有贴图记录",
+                    description = "点一下悬浮球截图贴图，历史会自动出现在这里"
+                )
+            }
+        } else if (recordsState.filteredRecords.isEmpty()) {
+            item(key = "empty_filtered") {
+                MinimalEmptyState(
+                    title = "没有匹配的记录",
+                    description = "换个关键词，或切换上方分类看看"
+                )
+            }
+        } else if (useDateGrouping) {
+            dateSections.forEach { section ->
+                item(key = "header_${section.bucket.name}") {
+                    Text(
+                        text = section.bucket.label,
+                        modifier = Modifier.padding(top = 4.dp, start = 2.dp),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = tokens.palette.body
+                    )
+                }
+                val rows = section.items.chunked(2)
+                items(
+                    items = rows,
+                    key = { row -> "row_${section.bucket.name}_${row.joinToString("_") { it.id }}" }
+                ) { pair ->
+                    RecordGridRow(
+                        pair = pair,
+                        dateBucket = section.bucket,
+                        onOpenDetail = onOpenDetail,
+                        onRestore = onRestoreHistory,
+                        onEdit = onEditHistory,
+                        onSaveToGallery = onSaveHistoryToGallery,
+                        onShare = onShareHistory,
+                        onDelete = onDeleteHistory
+                    )
+                }
+            }
+        } else {
+            val rows = recordsState.filteredRecords.chunked(2)
+            items(
+                items = rows,
+                key = { row -> "flat_${row.joinToString("_") { it.id }}" }
+            ) { pair ->
+                RecordGridRow(
+                    pair = pair,
+                    dateBucket = null,
+                    onOpenDetail = onOpenDetail,
+                    onRestore = onRestoreHistory,
+                    onEdit = onEditHistory,
+                    onSaveToGallery = onSaveHistoryToGallery,
+                    onShare = onShareHistory,
+                    onDelete = onDeleteHistory
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompactFilterAndSortBar(
+    selectedFilter: RecordsFilter,
+    selectedSort: RecordsSortOrder,
+    onSelectFilter: (RecordsFilter) -> Unit,
+    onSelectSort: (RecordsSortOrder) -> Unit
+) {
+    val tokens = rememberMainUiTokens()
+    var sortMenuExpanded by remember { mutableStateOf(false) }
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            RecordsFilter.entries.forEach { filter ->
+                val selected = filter == selectedFilter
+                Surface(
+                    modifier = Modifier.clickable { onSelectFilter(filter) },
+                    shape = RoundedCornerShape(999.dp),
+                    color = if (selected) tokens.palette.accent else tokens.palette.surfaceStrong,
+                    border = if (selected) null else BorderStroke(1.dp, tokens.palette.outline)
+                ) {
+                    Text(
+                        text = filter.title,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (selected) Color.White else tokens.palette.body
+                    )
                 }
             }
         }
 
-        if (snapshot.pinHistoryRecords.isEmpty()) {
-            item {
-                EmptyStateCard(
-                    title = "还没有贴图记录",
-                    description = "完成一次贴图后，历史会自动出现在这里。"
+        Box {
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable { sortMenuExpanded = true }
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = selectedSort.title,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = tokens.palette.accent
+                )
+                Icon(
+                    imageVector = Icons.Default.SwapVert,
+                    contentDescription = "切换排序",
+                    tint = tokens.palette.accent,
+                    modifier = Modifier.size(16.dp)
                 )
             }
-        } else if (recordsState.filteredRecords.isEmpty()) {
-            item {
-                EmptyStateCard(
-                    title = "没有匹配结果",
-                    description = "换个关键词，或者调整分类和排序试试。"
-                )
+            DropdownMenu(
+                expanded = sortMenuExpanded,
+                onDismissRequest = { sortMenuExpanded = false }
+            ) {
+                RecordsSortOrder.entries.forEach { order ->
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = order.title,
+                                color = if (order == selectedSort) {
+                                    tokens.palette.accent
+                                } else {
+                                    tokens.palette.title
+                                }
+                            )
+                        },
+                        onClick = {
+                            sortMenuExpanded = false
+                            onSelectSort(order)
+                        }
+                    )
+                }
             }
-        } else {
-            items(
-                recordsState.filteredRecords,
-                key = { item: PinHistoryListItemUiModel -> item.id }
-            ) { item: PinHistoryListItemUiModel ->
-                PinHistoryRecordCard(
-                    item = item,
-                    onRestore = { onRestoreHistory(item.rawRecord) },
-                    onSaveToGallery = { onSaveHistoryToGallery(item.rawRecord) },
-                    onShare = { onShareHistory(item.rawRecord) },
-                    onOpenDetails = { selectedRecordId = item.id }
+        }
+    }
+}
+
+@Composable
+private fun RecordGridRow(
+    pair: List<PinHistoryListItemUiModel>,
+    dateBucket: RecordDateBucket?,
+    onOpenDetail: (PinHistoryRecord) -> Unit,
+    onRestore: (PinHistoryRecord) -> Unit,
+    onEdit: (PinHistoryRecord) -> Unit,
+    onSaveToGallery: (PinHistoryRecord) -> Unit,
+    onShare: (PinHistoryRecord) -> Unit,
+    onDelete: (PinHistoryRecord) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        pair.forEach { item ->
+            val bucket = dateBucket ?: resolveRecordDateBucket(item.rawRecord.createdAt)
+            PinRecordGridCard(
+                modifier = Modifier.weight(1f),
+                item = item,
+                compactTimeLabel = formatCompactRecordTime(item.rawRecord.createdAt, bucket),
+                onOpenDetail = { onOpenDetail(item.rawRecord) },
+                onRestore = { onRestore(item.rawRecord) },
+                onEdit = { onEdit(item.rawRecord) },
+                onSaveToGallery = { onSaveToGallery(item.rawRecord) },
+                onShare = { onShare(item.rawRecord) },
+                onDelete = { onDelete(item.rawRecord) }
+            )
+        }
+        if (pair.size == 1) {
+            Spacer(modifier = Modifier.weight(1f))
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun PinRecordGridCard(
+    modifier: Modifier = Modifier,
+    item: PinHistoryListItemUiModel,
+    compactTimeLabel: String,
+    onOpenDetail: () -> Unit,
+    onRestore: () -> Unit,
+    onEdit: () -> Unit,
+    onSaveToGallery: () -> Unit,
+    onShare: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val context = LocalContext.current
+    val tokens = rememberMainUiTokens()
+    var menuExpanded by remember { mutableStateOf(false) }
+
+    val badgeLabel = when {
+        item.editable -> "可编辑"
+        item.rawRecord.sourceType == PinHistorySourceType.OCR_TEXT ||
+            item.rawRecord.sourceType == PinHistorySourceType.CLIPBOARD_TEXT -> "文字"
+        else -> null
+    }
+
+    Box(modifier = modifier) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .combinedClickable(
+                    onClick = onOpenDetail,
+                    onLongClick = { menuExpanded = true }
+                ),
+            shape = RoundedCornerShape(16.dp),
+            color = tokens.palette.surfaceStrong,
+            border = BorderStroke(1.dp, tokens.palette.outline)
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(142.dp)
+                        .background(tokens.palette.surfaceMuted),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (item.imageUri.isBlank()) {
+                        Icon(
+                            imageVector = Icons.Default.BrokenImage,
+                            contentDescription = null,
+                            tint = tokens.palette.body
+                        )
+                    } else {
+                        AsyncImage(
+                            model = ImageRequest.Builder(context)
+                                .data(item.imageUri)
+                                .crossfade(false)
+                                .build(),
+                            contentDescription = item.title,
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Crop,
+                            error = rememberVectorPainter(Icons.Default.BrokenImage),
+                            fallback = rememberVectorPainter(Icons.Default.BrokenImage)
+                        )
+                    }
+
+                    badgeLabel?.let { label ->
+                        Surface(
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .padding(8.dp),
+                            shape = RoundedCornerShape(999.dp),
+                            color = tokens.palette.surfaceStrong.copy(alpha = 0.88f)
+                        ) {
+                            Text(
+                                text = label,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = tokens.palette.title
+                            )
+                        }
+                    }
+                }
+
+                item.previewText?.let { preview ->
+                    Text(
+                        text = preview,
+                        modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = 8.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = tokens.palette.title,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = compactTimeLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = tokens.palette.body,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Surface(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(CircleShape)
+                            .clickable(onClick = onRestore),
+                        shape = CircleShape,
+                        color = tokens.palette.surfaceAccent
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Default.PushPin,
+                                contentDescription = "恢复贴图",
+                                tint = tokens.palette.accent,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        DropdownMenu(
+            expanded = menuExpanded,
+            onDismissRequest = { menuExpanded = false }
+        ) {
+            DropdownMenuItem(
+                text = { Text("恢复贴图") },
+                leadingIcon = { Icon(Icons.Default.PushPin, contentDescription = null) },
+                onClick = {
+                    menuExpanded = false
+                    onRestore()
+                }
+            )
+            DropdownMenuItem(
+                text = { Text("保存到相册") },
+                leadingIcon = { Icon(Icons.Default.Download, contentDescription = null) },
+                onClick = {
+                    menuExpanded = false
+                    onSaveToGallery()
+                }
+            )
+            DropdownMenuItem(
+                text = { Text("分享图片") },
+                leadingIcon = { Icon(Icons.Default.Share, contentDescription = null) },
+                onClick = {
+                    menuExpanded = false
+                    onShare()
+                }
+            )
+            DropdownMenuItem(
+                text = { Text(if (item.editable) "继续编辑" else "进入编辑") },
+                leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
+                onClick = {
+                    menuExpanded = false
+                    onEdit()
+                }
+            )
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        text = "删除记录",
+                        color = MaterialTheme.colorScheme.error
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Default.Delete,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.error
+                    )
+                },
+                onClick = {
+                    menuExpanded = false
+                    onDelete()
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun MinimalEmptyState(
+    title: String,
+    description: String
+) {
+    val tokens = rememberMainUiTokens()
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp, vertical = 72.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Surface(
+            modifier = Modifier.size(48.dp),
+            shape = RoundedCornerShape(16.dp),
+            color = tokens.palette.surfaceMuted
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = Icons.Default.PushPin,
+                    contentDescription = null,
+                    tint = tokens.palette.body,
+                    modifier = Modifier.size(22.dp)
                 )
             }
         }
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            color = tokens.palette.title
+        )
+        Text(
+            text = description,
+            style = MaterialTheme.typography.bodySmall,
+            color = tokens.palette.body,
+            textAlign = TextAlign.Center
+        )
     }
 }

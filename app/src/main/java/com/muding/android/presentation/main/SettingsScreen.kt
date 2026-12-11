@@ -1,4 +1,4 @@
-﻿package com.muding.android.presentation.main
+package com.muding.android.presentation.main
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
@@ -196,15 +196,8 @@ private fun SettingsOverviewScreen(
             .fillMaxSize()
             .padding(horizontal = tokens.spacing.pageGutter),
         verticalArrangement = Arrangement.spacedBy(tokens.spacing.sectionGap),
-        contentPadding = PaddingValues(vertical = 20.dp)
+        contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp)
     ) {
-        item {
-            SectionHeader(
-                title = "设置",
-                description = "把常用配置收进更轻的入口里，只保留当前真正需要决策的状态。"
-            )
-        }
-
         item {
             SettingEntryRow(
                 icon = Icons.Default.Camera,
@@ -284,15 +277,8 @@ private fun CaptureAndFloatingSettingsSection(
             .fillMaxSize()
             .padding(horizontal = tokens.spacing.pageGutter),
         verticalArrangement = Arrangement.spacedBy(tokens.spacing.sectionGap),
-        contentPadding = PaddingValues(vertical = 20.dp)
+        contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp)
     ) {
-        item {
-            SectionHeader(
-                title = SettingsSection.CAPTURE_AND_FLOATING.title,
-                description = "管理截图后的默认去向，以及悬浮球的显示方式。"
-            )
-        }
-
         item {
             SettingGroup(title = "截图结果") {
                 CompactSettingValueRow(
@@ -523,15 +509,8 @@ private fun PinAndInteractionSettingsSection(
             .fillMaxSize()
             .padding(horizontal = tokens.spacing.pageGutter),
         verticalArrangement = Arrangement.spacedBy(tokens.spacing.sectionGap),
-        contentPadding = PaddingValues(vertical = 20.dp)
+        contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp)
     ) {
-        item {
-            SectionHeader(
-                title = SettingsSection.PIN_AND_INTERACTION.title,
-                description = "控制贴图默认的缩放方式和基础外观。"
-            )
-        }
-
         item {
             SettingGroup(title = "缩放方式") {
                 CaptureOptionRow(
@@ -592,8 +571,8 @@ private fun OcrAndTranslationSettingsSection(
 ) {
     TranslationSettingsPage(
         modifier = modifier,
-        title = SettingsSection.OCR_AND_TRANSLATION.title,
-        description = "直接管理目标语言、本地模型和云翻译服务。"
+        title = "",
+        description = ""
     )
 }
 
@@ -620,15 +599,8 @@ private fun StorageAndRecordsSettingsSection(
             .fillMaxSize()
             .padding(horizontal = tokens.spacing.pageGutter),
         verticalArrangement = Arrangement.spacedBy(tokens.spacing.sectionGap),
-        contentPadding = PaddingValues(vertical = 20.dp)
+        contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp)
     ) {
-        item {
-            SectionHeader(
-                title = SettingsSection.STORAGE_AND_RECORDS.title,
-                description = "只保留和清理、保留策略直接相关的数据。"
-            )
-        }
-
         item {
             SettingGroup(title = "存储占用") {
                 InlineValueRow("图片缓存", formatFileSize(snapshot.runtimeStorage.imageCacheBytes))
@@ -772,15 +744,8 @@ private fun AboutSettingsSection(
                 .fillMaxSize()
                 .padding(horizontal = tokens.spacing.pageGutter),
             verticalArrangement = Arrangement.spacedBy(tokens.spacing.sectionGap),
-            contentPadding = PaddingValues(vertical = 20.dp)
+            contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp)
         ) {
-        item {
-            SectionHeader(
-                title = SettingsSection.ABOUT.title,
-                description = "查看版本、更新、开源信息与隐私说明。"
-            )
-        }
-
         item {
             AboutHeroPanel(
                 appVersionName = appVersionName,
