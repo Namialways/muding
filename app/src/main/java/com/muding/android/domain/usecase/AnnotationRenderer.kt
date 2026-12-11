@@ -6,14 +6,13 @@ import android.graphics.Paint
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import com.muding.android.domain.model.DrawingPath
-import kotlin.math.atan2
-import kotlin.math.cos
-import kotlin.math.sin
+import com.muding.android.presentation.editor.computeArrowGeometry
 
 class AnnotationRenderer {
 
@@ -154,19 +153,25 @@ class AnnotationRenderer {
         endX: Float,
         endY: Float
     ) {
-        val angle = atan2((endY - startY).toDouble(), (endX - startX).toDouble())
-        val arrowHeadLength = 40
-        val arrowHeadAngle = 0.4
-
-        canvas.drawLine(startX, startY, endX, endY, paint)
-
-        val x1 = (endX - arrowHeadLength * cos(angle - arrowHeadAngle)).toFloat()
-        val y1 = (endY - arrowHeadLength * sin(angle - arrowHeadAngle)).toFloat()
-        canvas.drawLine(endX, endY, x1, y1, paint)
-
-        val x2 = (endX - arrowHeadLength * cos(angle + arrowHeadAngle)).toFloat()
-        val y2 = (endY - arrowHeadLength * sin(angle + arrowHeadAngle)).toFloat()
-        canvas.drawLine(endX, endY, x2, y2, paint)
+        val geometry = computeArrowGeometry(
+            start = Offset(startX, startY),
+            end = Offset(endX, endY),
+            strokeWidth = paint.strokeWidth
+        )
+        val originalStyle = paint.style
+        paint.style = Paint.Style.STROKE
+        if ((geometry.shaftEnd - Offset(startX, startY)).getDistance() > 0.5f) {
+            canvas.drawLine(startX, startY, geometry.shaftEnd.x, geometry.shaftEnd.y, paint)
+        }
+        val headPath = android.graphics.Path().apply {
+            moveTo(geometry.tip.x, geometry.tip.y)
+            lineTo(geometry.leftWing.x, geometry.leftWing.y)
+            lineTo(geometry.rightWing.x, geometry.rightWing.y)
+            close()
+        }
+        paint.style = Paint.Style.FILL
+        canvas.drawPath(headPath, paint)
+        paint.style = originalStyle
     }
 
     private fun outlineColorFor(color: androidx.compose.ui.graphics.Color): androidx.compose.ui.graphics.Color {

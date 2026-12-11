@@ -81,4 +81,28 @@ class FloatingBallCaptureLaunchControllerTest {
             retryDecision
         )
     }
+
+    @Test
+    fun `stale pending launch recovers automatically after timeout`() {
+        var now = 1_000L
+        val controller = FloatingBallCaptureLaunchController(
+            nowMs = { now },
+            pendingTimeoutMs = 8_000L
+        )
+
+        assertEquals(
+            FloatingBallCaptureLaunchController.Decision.RequestPermission,
+            controller.requestCapture(hasActiveProjection = false)
+        )
+        now += 3_000L
+        assertEquals(
+            FloatingBallCaptureLaunchController.Decision.Ignore,
+            controller.requestCapture(hasActiveProjection = false)
+        )
+        now += 5_000L
+        assertEquals(
+            FloatingBallCaptureLaunchController.Decision.RequestPermission,
+            controller.requestCapture(hasActiveProjection = false)
+        )
+    }
 }

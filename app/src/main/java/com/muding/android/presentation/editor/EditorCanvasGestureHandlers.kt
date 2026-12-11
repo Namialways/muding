@@ -115,13 +115,17 @@ fun handleMoveDragEnd(
         activeResize != null && finalPreview != null -> {
             callbacks.onPathUpdated(activeResize.index, finalPreview)
             callbacks.onPathSelectionChanged(activeResize.index, finalPreview)
+            interactionState.stageCommittedUpdatedPath(activeResize.index, finalPreview)
+            return
         }
 
         movingIndex != null && finalPreview != null -> {
             callbacks.onPathUpdated(movingIndex, finalPreview)
             callbacks.onPathSelectionChanged(movingIndex, finalPreview)
+            interactionState.stageCommittedUpdatedPath(movingIndex, finalPreview)
+            return
         }
-        
+
         activeResize != null -> {
             callbacks.onPathSelectionChanged(activeResize.index, paths.getOrNull(activeResize.index))
         }
@@ -139,17 +143,31 @@ fun handlePenDragStart(
     offset: Offset
 ) {
     callbacks.onPathSelectionChanged(null, null)
-    interactionState.currentPath = Path().apply { moveTo(offset.x, offset.y) }
     interactionState.currentPenPoints.clear()
     interactionState.currentPenPoints.add(offset)
+    interactionState.currentPath = buildSmoothPenPath(interactionState.currentPenPoints)
+    interactionState.pathVersion++
 }
 
 fun handlePenDrag(
     interactionState: EditorCanvasInteractionState,
     position: Offset
 ) {
-    interactionState.currentPath?.lineTo(position.x, position.y)
-    interactionState.currentPenPoints.add(position)
+    val points = interactionState.currentPenPoints
+    val previous = points.lastOrNull()
+    if (previous != null && (position - previous).getDistance() < 1.5f) {
+        return
+    }
+    points.add(position)
+    val path = interactionState.currentPath
+    if (path != null && points.size >= 3) {
+        val control = points[points.lastIndex - 1]
+        val midX = (control.x + position.x) / 2f
+        val midY = (control.y + position.y) / 2f
+        path.quadraticBezierTo(control.x, control.y, midX, midY)
+    } else {
+        interactionState.currentPath = buildSmoothPenPath(points)
+    }
     interactionState.pathVersion++
 }
 
@@ -157,17 +175,25 @@ fun handlePenDragEnd(
     interactionState: EditorCanvasInteractionState,
     currentColor: Color,
     strokeWidth: Float,
-    callbacks: EditorCanvasCallbacks
+    callbacks: EditorCanvasCallbacks,
+    baselinePathCount: Int = -1
 ) {
-    interactionState.currentPath?.let { path ->
-        callbacks.onPathAdded(
-            DrawingPath.PenPath(
-                path = Path().apply { addPath(path) },
-                color = currentColor,
-                strokeWidth = strokeWidth,
-                points = interactionState.currentPenPoints.toList()
-            )
+    val points = interactionState.currentPenPoints.toList()
+    if (points.isNotEmpty()) {
+        val smoothPath = buildSmoothPenPath(points)
+        val newPenPath = DrawingPath.PenPath(
+            path = smoothPath,
+            color = currentColor,
+            strokeWidth = strokeWidth,
+            points = points
         )
+        if (baselinePathCount >= 0) {
+            interactionState.stageCommittedNewPath(newPenPath, baselinePathCount)
+        } else {
+            interactionState.deferResetDragState()
+        }
+        callbacks.onPathAdded(newPenPath)
+        return
     }
     interactionState.deferResetDragState()
 }
@@ -249,7 +275,8 @@ fun handleShapeOrManipulateDragEnd(
             strokeWidth = strokeWidth,
             shapeFilled = shapeFilled,
             creationThreshold = creationThreshold,
-            callbacks = callbacks
+            callbacks = callbacks,
+            baselinePathCount = paths.size
         )
     }
 }
@@ -268,7 +295,8 @@ fun handleShapeDragEnd(
     strokeWidth: Float,
     shapeFilled: Boolean,
     creationThreshold: Float,
-    callbacks: EditorCanvasCallbacks
+    callbacks: EditorCanvasCallbacks,
+    baselinePathCount: Int = -1
 ) {
     val start = interactionState.startPoint
     val end = interactionState.endPoint
@@ -290,8 +318,8 @@ fun handleShapeDragEnd(
             )
 
             DrawingTool.CIRCLE -> DrawingPath.CirclePath(
-                center = start,
-                radius = (end - start).getDistance(),
+                center = Offset((start.x + end.x) / 2f, (start.y + end.y) / 2f),
+                radius = (end - start).getDistance() / 2f,
                 color = currentColor,
                 strokeWidth = strokeWidth,
                 filled = shapeFilled
@@ -299,7 +327,15 @@ fun handleShapeDragEnd(
 
             else -> null
         }
-        newPath?.let(callbacks.onPathAdded)
+        if (newPath != null) {
+            if (baselinePathCount >= 0) {
+                interactionState.stageCommittedNewPath(newPath, baselinePathCount)
+            } else {
+                interactionState.deferResetDragState()
+            }
+            callbacks.onPathAdded(newPath)
+            return
+        }
     }
     interactionState.deferResetDragState()
 }

@@ -273,7 +273,7 @@ fun Modifier.bindCanvasDragGestures(
                     handlePenDragStart(
                         interactionState = interactionState,
                         callbacks = callbacks,
-                        offset = toCanvasOffset(offset)
+                        offset = interactionState.moveGestureDownOffset ?: toCanvasOffset(offset)
                     )
                 },
                 onDrag = { change, _ ->
@@ -285,7 +285,8 @@ fun Modifier.bindCanvasDragGestures(
                         interactionState = interactionState,
                         currentColor = currentColor,
                         strokeWidth = strokeWidth,
-                        callbacks = callbacks
+                        callbacks = callbacks,
+                        baselinePathCount = latestPaths.value.size
                     )
                 },
                 onDragCancel = { interactionState.resetDragState() }

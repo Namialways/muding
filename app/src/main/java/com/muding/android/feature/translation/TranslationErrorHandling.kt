@@ -23,7 +23,8 @@ class TranslationException(
     val type: TranslationFailureType,
     val providerLabel: String? = null,
     override val message: String? = null,
-    cause: Throwable? = null
+    cause: Throwable? = null,
+    val missingLanguageTags: List<String> = emptyList()
 ) : Exception(message, cause)
 
 object TranslationErrorMessages {

@@ -4,9 +4,10 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -53,6 +54,10 @@ fun DrawingCanvas(
     val localCanvasSize = remember { mutableStateOf(Size.Zero) }
     val latestPaths = rememberUpdatedState(paths)
     val latestSelectedPathIndex = rememberUpdatedState(selectedPathIndex)
+
+    LaunchedEffect(paths) {
+        interactionState.syncWithCommittedPaths(paths)
+    }
     val callbacks = remember(
         onPathAdded,
         onPathUpdated,
@@ -165,7 +170,11 @@ fun DrawingCanvas(
                             drawingPath.bottomRight.x - drawingPath.topLeft.x,
                             drawingPath.bottomRight.y - drawingPath.topLeft.y
                         ),
-                        style = if (drawingPath.filled) Fill else Stroke(width = drawingPath.strokeWidth)
+                        style = if (drawingPath.filled) {
+                            Fill
+                        } else {
+                            Stroke(width = drawingPath.strokeWidth, join = StrokeJoin.Round)
+                        }
                     )
                 }
             }
@@ -218,6 +227,10 @@ fun DrawingCanvas(
                 renderDrawingPath(previewPath, isSelected)
             }
 
+            interactionState.pendingCommittedPath?.let { pendingPath ->
+                renderDrawingPath(pendingPath, isSelected = false)
+            }
+
             if (interactionState.pathVersion >= 0) {
                 // Trigger redraw while free drawing.
             }
@@ -243,13 +256,17 @@ fun DrawingCanvas(
                         color = currentColor,
                         topLeft = Offset(min(start.x, end.x), min(start.y, end.y)),
                         size = Size(abs(end.x - start.x), abs(end.y - start.y)),
-                        style = if (shapeFilled) Fill else Stroke(width = strokeWidth)
+                        style = if (shapeFilled) {
+                            Fill
+                        } else {
+                            Stroke(width = strokeWidth, join = StrokeJoin.Round)
+                        }
                     )
 
                     DrawingTool.CIRCLE -> drawCircle(
                         color = currentColor,
-                        radius = (end - start).getDistance(),
-                        center = start,
+                        radius = (end - start).getDistance() / 2f,
+                        center = Offset((start.x + end.x) / 2f, (start.y + end.y) / 2f),
                         style = if (shapeFilled) Fill else Stroke(width = strokeWidth)
                     )
 
@@ -260,16 +277,22 @@ fun DrawingCanvas(
             if (currentTool == DrawingTool.ERASER) {
                 interactionState.eraserPreviewCenter?.let { center ->
                     drawCircle(
-                        color = Color.White.copy(alpha = 0.16f),
+                        color = Color.Black.copy(alpha = 0.12f),
                         radius = eraserSize / 2f,
                         center = center,
                         style = Fill
                     )
                     drawCircle(
-                        color = Color.White,
+                        color = Color.Black.copy(alpha = 0.45f),
                         radius = eraserSize / 2f,
                         center = center,
-                        style = Stroke(width = 2f)
+                        style = Stroke(width = 3f)
+                    )
+                    drawCircle(
+                        color = Color.White.copy(alpha = 0.95f),
+                        radius = eraserSize / 2f,
+                        center = center,
+                        style = Stroke(width = 1.5f)
                     )
                 }
             }

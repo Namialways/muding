@@ -49,6 +49,12 @@ class MlKitLocalTranslationEngine(
         val sourceDownloaded = modelManager.isDownloaded(sourceOption.appTag)
         val targetDownloaded = modelManager.isDownloaded(targetLanguageTag)
         if (!sourceDownloaded || !targetDownloaded) {
+            val missingTags = resolveMissingLocalModelTags(
+                sourceLanguageTag = sourceOption.appTag,
+                targetLanguageTag = targetOption.appTag,
+                sourceDownloaded = sourceDownloaded,
+                targetDownloaded = targetDownloaded
+            )
             throw TranslationException(
                 type = TranslationFailureType.LOCAL_MODEL_MISSING,
                 providerLabel = "本地翻译",
@@ -57,7 +63,8 @@ class MlKitLocalTranslationEngine(
                     targetLanguage = targetOption,
                     sourceDownloaded = sourceDownloaded,
                     targetDownloaded = targetDownloaded
-                )
+                ),
+                missingLanguageTags = missingTags
             )
         }
         val translator = Translation.getClient(
@@ -91,4 +98,20 @@ class MlKitLocalTranslationEngine(
             identifier.close()
         }
     }
+}
+
+internal fun resolveMissingLocalModelTags(
+    sourceLanguageTag: String,
+    targetLanguageTag: String,
+    sourceDownloaded: Boolean,
+    targetDownloaded: Boolean
+): List<String> {
+    val missing = LinkedHashSet<String>()
+    if (!sourceDownloaded && sourceLanguageTag.isNotBlank() && sourceLanguageTag != "en") {
+        missing += sourceLanguageTag
+    }
+    if (!targetDownloaded && targetLanguageTag.isNotBlank() && targetLanguageTag != "en") {
+        missing += targetLanguageTag
+    }
+    return missing.toList()
 }

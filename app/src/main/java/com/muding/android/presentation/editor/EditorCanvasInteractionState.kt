@@ -7,11 +7,12 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
-import androidx.compose.runtime.rememberCoroutineScope
 import com.muding.android.domain.model.DrawingPath
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Stable
@@ -29,6 +30,12 @@ class EditorCanvasInteractionState(
     var eraserPreviewCenter by mutableStateOf<Offset?>(null)
     var activePreviewPath by mutableStateOf<DrawingPath?>(null)
     var originalDragPath by mutableStateOf<DrawingPath?>(null)
+
+    // 乐观提交槽：在 ViewModel 重组把新路径传回 Canvas 之前无缝接力渲染，彻底消除抬手 1 帧闪烁
+    var pendingCommittedPath by mutableStateOf<DrawingPath?>(null)
+    private var pendingCommittedBaselineCount: Int = -1
+    private var pendingCommittedUpdateIndex: Int? = null
+    private var pendingCommittedUpdatePath: DrawingPath? = null
     private var clearPreviewJob: kotlinx.coroutines.Job? = null
 
     fun resetDragState() {
@@ -42,6 +49,43 @@ class EditorCanvasInteractionState(
         moveGestureDownOffset = null
         activePreviewPath = null
         originalDragPath = null
+        pendingCommittedPath = null
+        pendingCommittedBaselineCount = -1
+        pendingCommittedUpdateIndex = null
+        pendingCommittedUpdatePath = null
+    }
+
+    fun stageCommittedNewPath(path: DrawingPath, baselineCount: Int) {
+        currentPath = null
+        currentPenPoints.clear()
+        startPoint = null
+        endPoint = null
+        moveGestureDownOffset = null
+        pendingCommittedPath = path
+        pendingCommittedBaselineCount = baselineCount
+
+        clearPreviewJob?.cancel()
+        clearPreviewJob = coroutineScope.launch {
+            delay(180)
+            pendingCommittedPath = null
+            pendingCommittedBaselineCount = -1
+        }
+    }
+
+    fun stageCommittedUpdatedPath(index: Int, updatedPath: DrawingPath) {
+        currentPath = null
+        currentPenPoints.clear()
+        startPoint = null
+        endPoint = null
+        moveGestureDownOffset = null
+        pendingCommittedUpdateIndex = index
+        pendingCommittedUpdatePath = updatedPath
+
+        clearPreviewJob?.cancel()
+        clearPreviewJob = coroutineScope.launch {
+            delay(180)
+            clearActiveTransformPreview()
+        }
     }
 
     fun deferResetDragState() {
@@ -50,15 +94,38 @@ class EditorCanvasInteractionState(
         startPoint = null
         endPoint = null
         moveGestureDownOffset = null
-        
+
         clearPreviewJob?.cancel()
         clearPreviewJob = coroutineScope.launch {
-            kotlinx.coroutines.delay(50)
-            movingPathIndex = null
-            resizingState = null
-            activePreviewPath = null
-            originalDragPath = null
+            delay(120)
+            clearActiveTransformPreview()
         }
+    }
+
+    fun syncWithCommittedPaths(paths: List<DrawingPath>) {
+        if (pendingCommittedPath != null &&
+            pendingCommittedBaselineCount >= 0 &&
+            paths.size > pendingCommittedBaselineCount
+        ) {
+            pendingCommittedPath = null
+            pendingCommittedBaselineCount = -1
+        }
+
+        val updatedIdx = pendingCommittedUpdateIndex
+        val updatedPath = pendingCommittedUpdatePath
+        if (updatedIdx != null && updatedPath != null && paths.getOrNull(updatedIdx) == updatedPath) {
+            clearPreviewJob?.cancel()
+            clearActiveTransformPreview()
+        }
+    }
+
+    private fun clearActiveTransformPreview() {
+        movingPathIndex = null
+        resizingState = null
+        activePreviewPath = null
+        originalDragPath = null
+        pendingCommittedUpdateIndex = null
+        pendingCommittedUpdatePath = null
     }
 }
 

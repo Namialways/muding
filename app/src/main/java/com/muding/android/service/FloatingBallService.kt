@@ -203,6 +203,7 @@ class FloatingBallService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         onboardingGuideState = OnboardingGuideState.fromProgress(settingsRepository.getOnboardingGuideProgress())
 
         showFloatingBall()
+        activeInstance = this
         _isRunningFlow.value = floatingView != null
 
         lifecycleRegistry.currentState = Lifecycle.State.STARTED
@@ -224,55 +225,67 @@ class FloatingBallService : Service(), LifecycleOwner, SavedStateRegistryOwner {
                 val resultData = intent.getParcelableExtra<Intent>(EXTRA_RESULT_DATA)
                 val captureAfterPermission =
                     intent.getBooleanExtra(EXTRA_CAPTURE_AFTER_PERMISSION, false)
-                if (resultCode == Activity.RESULT_OK && resultData != null) {
-                    val captureDecision = if (captureAfterPermission) {
-                        when (val decision = captureLaunchController.onPermissionGranted()) {
-                            is FloatingBallCaptureLaunchController.Decision.StartCapture -> decision
-                            else -> FloatingBallCaptureLaunchController.Decision.StartCapture(
-                                startDelayMs = 0L,
-                                dropFirstFrame = true
-                            )
-                        }
-                    } else {
-                        FloatingBallCaptureLaunchController.Decision.StartCapture(
-                            startDelayMs = 0L,
-                            dropFirstFrame = false
-                        )
-                    }
-                    floatingView?.visibility = View.GONE
-                    createNotificationChannel()
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                        startForeground(
-                            NOTIFICATION_ID,
-                            createNotification(),
-                            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
-                        )
-                    } else {
-                        startForeground(NOTIFICATION_ID, createNotification())
-                    }
-                    projectionForegroundActive = true
-                    try {
-                        screenshotManager.initMediaProjection(resultCode, resultData)
-                        projectionSessionTimeoutController.startSession()
-                        captureAndShowCropOverlay(
-                            startDelayMs = captureDecision.startDelayMs,
-                            dropFirstFrame = captureDecision.dropFirstFrame
-                        )
-                    } catch (e: Exception) {
-                        e.printStackTrace()
-                        pendingCaptureMode = CaptureEntryMode.PIN
-                        captureLaunchController.onCaptureFailed()
-                        releaseProjectionSession()
-                        restoreFloatingBall()
-                    }
-                } else {
-                    pendingCaptureMode = CaptureEntryMode.PIN
-                    captureLaunchController.onPermissionDenied()
-                    floatingView?.visibility = View.VISIBLE
-                }
+                handleScreenshotPermissionResult(
+                    resultCode = resultCode,
+                    resultData = resultData,
+                    captureAfterPermission = captureAfterPermission
+                )
             }
         }
         return START_STICKY
+    }
+
+    internal fun handleScreenshotPermissionResult(
+        resultCode: Int,
+        resultData: Intent?,
+        captureAfterPermission: Boolean
+    ) {
+        if (resultCode == Activity.RESULT_OK && resultData != null) {
+            val captureDecision = if (captureAfterPermission) {
+                when (val decision = captureLaunchController.onPermissionGranted()) {
+                    is FloatingBallCaptureLaunchController.Decision.StartCapture -> decision
+                    else -> FloatingBallCaptureLaunchController.Decision.StartCapture(
+                        startDelayMs = 550L,
+                        dropFirstFrame = false
+                    )
+                }
+            } else {
+                FloatingBallCaptureLaunchController.Decision.StartCapture(
+                    startDelayMs = 0L,
+                    dropFirstFrame = false
+                )
+            }
+            floatingView?.visibility = View.GONE
+            createNotificationChannel()
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    startForeground(
+                        NOTIFICATION_ID,
+                        createNotification(),
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+                    )
+                } else {
+                    startForeground(NOTIFICATION_ID, createNotification())
+                }
+                projectionForegroundActive = true
+                screenshotManager.initMediaProjection(resultCode, resultData)
+                projectionSessionTimeoutController.startSession()
+                captureAndShowCropOverlay(
+                    startDelayMs = captureDecision.startDelayMs,
+                    dropFirstFrame = captureDecision.dropFirstFrame
+                )
+            } catch (e: Exception) {
+                e.printStackTrace()
+                pendingCaptureMode = CaptureEntryMode.PIN
+                captureLaunchController.onCaptureFailed()
+                releaseProjectionSession()
+                restoreFloatingBall()
+            }
+        } else {
+            pendingCaptureMode = CaptureEntryMode.PIN
+            captureLaunchController.onPermissionDenied()
+            floatingView?.visibility = View.VISIBLE
+        }
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -415,7 +428,14 @@ class FloatingBallService : Service(), LifecycleOwner, SavedStateRegistryOwner {
                             Intent.FLAG_ACTIVITY_NO_ANIMATION
                     )
                 }
-                startActivity(intent)
+                try {
+                    startActivity(intent)
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                    pendingCaptureMode = CaptureEntryMode.PIN
+                    captureLaunchController.onCaptureFailed()
+                    restoreFloatingBall()
+                }
             }
 
             is FloatingBallCaptureLaunchController.Decision.StartCapture -> {
@@ -1156,6 +1176,9 @@ class FloatingBallService : Service(), LifecycleOwner, SavedStateRegistryOwner {
             }
         }
         floatingView = null
+        if (activeInstance === this) {
+            activeInstance = null
+        }
         _isRunningFlow.value = false
     }
 
@@ -1163,8 +1186,35 @@ class FloatingBallService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         private const val CHANNEL_ID = "floating_ball_service"
         private const val NOTIFICATION_ID = 1
 
+        @Volatile
+        private var activeInstance: FloatingBallService? = null
+
         private val _isRunningFlow = MutableStateFlow(false)
         val isRunningFlow: StateFlow<Boolean> = _isRunningFlow.asStateFlow()
+
+        internal fun dispatchPermissionResult(
+            resultCode: Int,
+            resultData: Intent?,
+            captureAfterPermission: Boolean
+        ): Boolean {
+            val service = activeInstance ?: return false
+            if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+                service.handleScreenshotPermissionResult(
+                    resultCode = resultCode,
+                    resultData = resultData,
+                    captureAfterPermission = captureAfterPermission
+                )
+            } else {
+                service.mainHandler.post {
+                    service.handleScreenshotPermissionResult(
+                        resultCode = resultCode,
+                        resultData = resultData,
+                        captureAfterPermission = captureAfterPermission
+                    )
+                }
+            }
+            return true
+        }
 
         const val ACTION_START_SCREENSHOT = "com.muding.android.action.START_SCREENSHOT"
         const val ACTION_REFRESH_FLOATING_BALL_APPEARANCE =

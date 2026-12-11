@@ -9,9 +9,14 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateRotation
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -90,6 +95,8 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInParent
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -101,6 +108,8 @@ import androidx.compose.ui.unit.sp
 import com.muding.android.R
 import com.muding.android.domain.model.DrawingTool
 import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 private val DefaultEditorQuickColors = listOf(
     Color(0xFFFF4D4F),
@@ -144,137 +153,234 @@ fun AnnotationEditorScreenContent(
 ) {
     val colorScheme = MaterialTheme.colorScheme
 
-    Scaffold(
-        containerColor = colorScheme.background,
-        topBar = {
-            EditorTopBar(
-                onClose = onClose,
-                onSave = onSave,
-                onPin = onPin,
-                onShare = onShare,
-                onRecrop = onRecrop,
-                canUndo = documentState.canUndo,
-                canRedo = documentState.canRedo,
-                onUndo = screenActions.onUndo,
-                onRedo = screenActions.onRedo,
-                onResetViewport = { viewportState.reset() }
-            )
-        },
-        bottomBar = {
-            EditorBottomBar(
-                documentState = documentState,
-                toolPanelState = toolPanelState,
-                screenActions = screenActions
-            )
-        }
-    ) { paddingValues ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(colorScheme.background)
-                .padding(paddingValues)
-        ) {
-            BoxWithConstraints(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 10.dp, vertical = 6.dp)
-            ) {
-                val imageAspect = if (bitmap.height == 0) 1f else bitmap.width.toFloat() / bitmap.height.toFloat()
-                val containerAspect = maxWidth.value / maxHeight.value.coerceAtLeast(1f)
-                val density = LocalDensity.current
-                val imageModifier = if (containerAspect > imageAspect) {
-                    Modifier
-                        .fillMaxHeight()
-                        .aspectRatio(imageAspect)
-                } else {
-                    Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(imageAspect)
-                }
-                val contentWidthPx = with(density) {
-                    if (containerAspect > imageAspect) maxHeight.toPx() * imageAspect else maxWidth.toPx()
-                }
-                val contentHeightPx = with(density) {
-                    if (containerAspect > imageAspect) maxHeight.toPx() else maxWidth.toPx() / imageAspect
-                }
-                val canTransformCanvas = currentToolAllowsViewportTransform(tool = documentState.currentTool)
+    val canTransformCanvas = currentToolAllowsViewportTransform(tool = documentState.currentTool)
+    var stageSizePx by remember { mutableStateOf(IntSize.Zero) }
+    var stageCenterPx by remember { mutableStateOf(Offset.Zero) }
+    var contentSizePx by remember { mutableStateOf(Size.Zero) }
 
-                Surface(
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .then(imageModifier),
-                    shape = RoundedCornerShape(6.dp),
-                    color = colorScheme.surface,
-                    border = BorderStroke(1.dp, colorScheme.outline.copy(alpha = 0.55f)),
-                    shadowElevation = 6.dp
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                scaleX = viewportState.scale
-                                scaleY = viewportState.scale
-                                translationX = viewportState.offset.x
-                                translationY = viewportState.offset.y
-                            }
-                            .pointerInput(canTransformCanvas, contentWidthPx, contentHeightPx) {
-                                if (canTransformCanvas) {
-                                    detectTransformGestures { centroid, pan, zoom, _ ->
-                                        val previousScale = viewportState.scale
-                                        val newScale = (previousScale * zoom).coerceIn(1f, 6f)
-                                        val pivot = Offset(contentWidthPx / 2f, contentHeightPx / 2f)
-                                        val focusCompensation = (centroid - pivot) * (previousScale - newScale)
-                                        val maxOffsetX = ((contentWidthPx * newScale) - contentWidthPx) / 2f
-                                        val maxOffsetY = ((contentHeightPx * newScale) - contentHeightPx) / 2f
-                                        viewportState.scale = newScale
-                                        viewportState.offset = Offset(
-                                            x = (viewportState.offset.x + pan.x + focusCompensation.x)
-                                                .coerceIn(-maxOffsetX, maxOffsetX),
-                                            y = (viewportState.offset.y + pan.y + focusCompensation.y)
-                                                .coerceIn(-maxOffsetY, maxOffsetY)
-                                        )
-                                    }
-                                }
-                            }
-                    ) {
-                        Image(
-                            bitmap = bitmap.asImageBitmap(),
-                            contentDescription = stringResource(R.string.editor_canvas_description),
-                            modifier = Modifier.fillMaxSize()
-                        )
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colorScheme.background)
+            .onSizeChanged { stageSizePx = it }
+            .pointerInput(canTransformCanvas, stageSizePx, contentSizePx) {
+                if (!canTransformCanvas) return@pointerInput
+                val rotationUnlockSlop = 6f
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    var rotationUnlocked = false
+                    var accumulatedRotation = 0f
+                    var gestureAppliedRotation = false
+                    var movedAny = false
 
-                        DrawingCanvas(
-                            paths = documentState.paths,
-                            currentTool = documentState.currentTool,
-                            currentColor = documentState.currentColor,
-                            strokeWidth = documentState.strokeWidth,
-                            eraserSize = documentState.eraserSize,
-                            eraserMode = documentState.eraserMode,
-                            textSize = documentState.textSize,
-                            textOutlineEnabled = documentState.textOutlineEnabled,
-                            shapeFilled = documentState.shapeFilled,
-                            selectedPathIndex = documentState.selectedPathIndex,
-                            onPathAdded = screenActions.onAddPath,
-                            onPathUpdated = screenActions.onUpdatePath,
-                            onPathReplaced = screenActions.onReplacePath,
-                            onPathRemoved = screenActions.onRemovePath,
-                            onPathSelectionChanged = screenActions.onSelectPath,
-                            onCanvasSizeChanged = onCanvasSizeChanged,
-                            onViewportResetRequested = { viewportState.reset() }
-                        )
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val pressedCount = event.changes.count { it.pressed }
+                        if (pressedCount == 0) {
+                            break
+                        }
+                        if (event.changes.any { it.isConsumed }) {
+                            continue
+                        }
+
+                        val pan = event.calculatePan()
+                        val zoom = if (pressedCount >= 2) event.calculateZoom() else 1f
+                        val rawRotation = if (pressedCount >= 2) event.calculateRotation() else 0f
+
+                        if (pressedCount >= 2 && rawRotation != 0f) {
+                            accumulatedRotation += rawRotation
+                            if (!rotationUnlocked && abs(accumulatedRotation) >= rotationUnlockSlop) {
+                                rotationUnlocked = true
+                            }
+                        }
+                        val appliedRotation = if (rotationUnlocked) rawRotation else 0f
+
+                        if (zoom != 1f || appliedRotation != 0f || pan != Offset.Zero) {
+                            val stageW = stageSizePx.width.toFloat().coerceAtLeast(1f)
+                            val stageH = stageSizePx.height.toFloat().coerceAtLeast(1f)
+                            val contentW = contentSizePx.width.coerceAtLeast(1f)
+                            val contentH = contentSizePx.height.coerceAtLeast(1f)
+                            val centroid = event.calculateCentroid(useCurrent = true)
+                            val updated = applyViewportTransformGesture(
+                                currentScale = viewportState.scale,
+                                currentOffset = viewportState.offset,
+                                currentRotation = viewportState.rotation,
+                                centroid = centroid,
+                                stageCenter = if (stageCenterPx != Offset.Zero) {
+                                    stageCenterPx
+                                } else {
+                                    Offset(stageW / 2f, stageH / 2f)
+                                },
+                                pan = pan,
+                                zoom = zoom,
+                                rotationDelta = appliedRotation,
+                                stageWidthPx = stageW,
+                                stageHeightPx = stageH,
+                                contentWidthPx = contentW,
+                                contentHeightPx = contentH
+                            )
+                            viewportState.scale = updated.scale
+                            viewportState.offset = updated.offset
+                            viewportState.rotation = updated.rotation
+                            if (appliedRotation != 0f) {
+                                gestureAppliedRotation = true
+                            }
+                            movedAny = true
+                            event.changes.forEach { it.consume() }
+                        }
+                    }
+
+                    if (movedAny && gestureAppliedRotation) {
+                        viewportState.rotation = snapViewportRotationIfClose(viewportState.rotation)
                     }
                 }
             }
+    ) {
+        // 中央画布初始停靠在恒定安全区内，不裁剪溢出，让图片放大/平移/旋转时自由利用整屏留白
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(top = 62.dp, bottom = 166.dp, start = 10.dp, end = 10.dp)
+                .onGloballyPositioned { coords ->
+                    stageCenterPx = coords.boundsInParent().center
+                }
+        ) {
+            val imageAspect = if (bitmap.height == 0) 1f else bitmap.width.toFloat() / bitmap.height.toFloat()
+            val containerAspect = maxWidth.value / maxHeight.value.coerceAtLeast(1f)
+            val density = LocalDensity.current
+            val imageModifier = if (containerAspect > imageAspect) {
+                Modifier
+                    .fillMaxHeight()
+                    .aspectRatio(imageAspect)
+            } else {
+                Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(imageAspect)
+            }
+            val measuredContentWidthPx = with(density) {
+                if (containerAspect > imageAspect) maxHeight.toPx() * imageAspect else maxWidth.toPx()
+            }
+            val measuredContentHeightPx = with(density) {
+                if (containerAspect > imageAspect) maxHeight.toPx() else maxWidth.toPx() / imageAspect
+            }
+            contentSizePx = Size(measuredContentWidthPx, measuredContentHeightPx)
 
-            if (showEditorHint) {
-                EditorUsageHintBanner(
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                    onDismiss = onDismissEditorHint
-                )
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .graphicsLayer {
+                        scaleX = viewportState.scale
+                        scaleY = viewportState.scale
+                        translationX = viewportState.offset.x
+                        translationY = viewportState.offset.y
+                        rotationZ = viewportState.rotation
+                    }
+                    .then(imageModifier),
+                shape = RoundedCornerShape(6.dp),
+                color = colorScheme.surface,
+                border = BorderStroke(1.dp, colorScheme.outline.copy(alpha = 0.55f)),
+                shadowElevation = 6.dp
+            ) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    Image(
+                        bitmap = bitmap.asImageBitmap(),
+                        contentDescription = stringResource(R.string.editor_canvas_description),
+                        modifier = Modifier.fillMaxSize()
+                    )
+
+                    DrawingCanvas(
+                        paths = documentState.paths,
+                        currentTool = documentState.currentTool,
+                        currentColor = documentState.currentColor,
+                        strokeWidth = documentState.strokeWidth,
+                        eraserSize = documentState.eraserSize,
+                        eraserMode = documentState.eraserMode,
+                        textSize = documentState.textSize,
+                        textOutlineEnabled = documentState.textOutlineEnabled,
+                        shapeFilled = documentState.shapeFilled,
+                        selectedPathIndex = documentState.selectedPathIndex,
+                        onPathAdded = screenActions.onAddPath,
+                        onPathUpdated = screenActions.onUpdatePath,
+                        onPathReplaced = screenActions.onReplacePath,
+                        onPathRemoved = screenActions.onRemovePath,
+                        onPathSelectionChanged = screenActions.onSelectPath,
+                        onCanvasSizeChanged = onCanvasSizeChanged,
+                        onViewportResetRequested = { viewportState.reset() }
+                    )
+                }
             }
         }
+
+        // 顶部固定操作栏
+        EditorTopBar(
+            modifier = Modifier.align(Alignment.TopCenter),
+            onClose = onClose,
+            onSave = onSave,
+            onPin = onPin,
+            onShare = onShare,
+            onRecrop = onRecrop,
+            canUndo = documentState.canUndo,
+            canRedo = documentState.canRedo,
+            onUndo = screenActions.onUndo,
+            onRedo = screenActions.onRedo,
+            onResetViewport = { viewportState.reset() }
+        )
+
+        if (viewportState.isTransformed) {
+            val scalePct = (viewportState.scale * 100f).roundToInt()
+            val rotDeg = viewportState.rotation.roundToInt()
+            val statusLabel = if (rotDeg != 0) "${scalePct}% · ${rotDeg}°" else "${scalePct}%"
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(top = 60.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .clickable { viewportState.reset() },
+                shape = RoundedCornerShape(999.dp),
+                color = colorScheme.surface.copy(alpha = 0.92f),
+                border = BorderStroke(1.dp, colorScheme.outline.copy(alpha = 0.55f)),
+                shadowElevation = 3.dp
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = statusLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = "复位",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colorScheme.primary
+                    )
+                }
+            }
+        }
+
+        if (showEditorHint) {
+            EditorUsageHintBanner(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(top = if (viewportState.isTransformed) 96.dp else 64.dp, start = 12.dp, end = 12.dp),
+                onDismiss = onDismissEditorHint
+            )
+        }
+
+        // 底部悬浮操作层（不挤压画布，彻底消除切换/选中时图片晃动）
+        EditorBottomBar(
+            modifier = Modifier.align(Alignment.BottomCenter),
+            documentState = documentState,
+            toolPanelState = toolPanelState,
+            screenActions = screenActions
+        )
     }
 }
 
@@ -331,6 +437,7 @@ private data class EditorToolSpec(
 
 @Composable
 fun EditorTopBar(
+    modifier: Modifier = Modifier,
     onClose: () -> Unit,
     onSave: () -> Unit,
     onPin: () -> Unit,
@@ -346,7 +453,7 @@ fun EditorTopBar(
     var moreMenuExpanded by remember { mutableStateOf(false) }
 
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .background(colorScheme.background)
             .statusBarsPadding()
@@ -466,6 +573,7 @@ fun EditorTopBar(
 
 @Composable
 fun EditorBottomBar(
+    modifier: Modifier = Modifier,
     documentState: EditorDocumentState,
     toolPanelState: EditorToolPanelState,
     screenActions: EditorScreenActions
@@ -491,12 +599,10 @@ fun EditorBottomBar(
         toolPanelState.showEraserControls
 
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .background(colorScheme.background)
             .navigationBarsPadding()
-            .padding(horizontal = 12.dp, vertical = 10.dp)
-            .animateContentSize(),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         if (showInspector) {
