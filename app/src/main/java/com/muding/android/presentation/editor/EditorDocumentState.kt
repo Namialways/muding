@@ -82,7 +82,7 @@ fun AnnotationViewModel.buildScreenActions(): EditorScreenActions {
         onSelectEraserMode = ::selectEraserMode,
         onAddPath = { path ->
             val index = addPath(path)
-            if (path is DrawingPath.TextPath) {
+            if (shouldAutoSelectAddedPath(path)) {
                 selectPath(index, path)
             } else {
                 clearSelection()
@@ -93,4 +93,8 @@ fun AnnotationViewModel.buildScreenActions(): EditorScreenActions {
         onRemovePath = ::removePath,
         onSelectPath = ::selectPath
     )
+}
+
+internal fun shouldAutoSelectAddedPath(path: DrawingPath): Boolean {
+    return path !is DrawingPath.PenPath
 }

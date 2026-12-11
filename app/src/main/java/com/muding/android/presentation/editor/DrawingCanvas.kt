@@ -107,6 +107,7 @@ fun DrawingCanvas(
                     .bindCanvasDragGestures(
                         currentTool = currentTool,
                         latestPaths = latestPaths,
+                        latestSelectedPathIndex = latestSelectedPathIndex,
                         currentColor = currentColor,
                         strokeWidth = strokeWidth,
                         shapeFilled = shapeFilled,

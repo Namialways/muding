@@ -47,6 +47,7 @@ class AnnotationEditorActivity : ComponentActivity() {
     private lateinit var annotationSessionRepository: AnnotationSessionRepository
     private lateinit var pinCreationCoordinator: PinCreationCoordinator
     private var sourceImageUriString: String? = null
+    private var sourceHistoryRecordId: String? = null
     private var capturedBitmap: Bitmap? = null
     private var editorCanvasSize: Size = Size.Zero
     private val annotationRenderer = AnnotationRenderer()
@@ -72,6 +73,7 @@ class AnnotationEditorActivity : ComponentActivity() {
         pinCreationCoordinator = AppGraph.pinCreationCoordinator(this)
 
         val sessionId = intent.getStringExtra(EXTRA_ANNOTATION_SESSION_ID)
+        sourceHistoryRecordId = intent.getStringExtra(EXTRA_HISTORY_RECORD_ID)?.takeIf { it.isNotBlank() }
         val restoredSession = sessionId?.let { annotationSessionRepository.get(it) }
         val uriString = restoredSession?.sourceImageUri ?: intent.getStringExtra(EXTRA_IMAGE_URI)
         if (uriString.isNullOrBlank()) {
@@ -193,7 +195,8 @@ class AnnotationEditorActivity : ComponentActivity() {
                     pinCreationCoordinator.createImageRequest(
                         sourceType = PinSourceType.EDITOR_EXPORT,
                         imageAsset = PinImageAsset(uri = uri.toString()),
-                        annotationSessionId = sessionId
+                        annotationSessionId = sessionId,
+                        historyRecordId = sourceHistoryRecordId
                     )
                 )
                 Toast.makeText(this@AnnotationEditorActivity, R.string.image_pinned, Toast.LENGTH_SHORT).show()
@@ -277,5 +280,6 @@ class AnnotationEditorActivity : ComponentActivity() {
     companion object {
         const val EXTRA_IMAGE_URI = "extra_image_uri"
         const val EXTRA_ANNOTATION_SESSION_ID = "extra_annotation_session_id"
+        const val EXTRA_HISTORY_RECORD_ID = "extra_history_record_id"
     }
 }

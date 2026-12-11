@@ -13,6 +13,19 @@ interface PinHistoryRepository {
         sourceType: PinHistorySourceType,
         metadata: PinHistoryMetadata = PinHistoryMetadata()
     ): String
+    fun update(
+        id: String,
+        imageUri: String,
+        annotationSessionId: String?,
+        sourceType: PinHistorySourceType,
+        metadata: PinHistoryMetadata = PinHistoryMetadata(),
+        protectedAssetUri: String? = null
+    ): String = save(
+        imageUri = imageUri,
+        annotationSessionId = annotationSessionId,
+        sourceType = sourceType,
+        metadata = metadata
+    )
     fun list(): List<PinHistoryRecord>
     fun get(id: String): PinHistoryRecord?
     fun delete(id: String)
@@ -32,6 +45,25 @@ class FilePinHistoryRepository(
         metadata: PinHistoryMetadata
     ): String {
         return PinHistoryStore.put(context, imageUri, annotationSessionId, sourceType, metadata)
+    }
+
+    override fun update(
+        id: String,
+        imageUri: String,
+        annotationSessionId: String?,
+        sourceType: PinHistorySourceType,
+        metadata: PinHistoryMetadata,
+        protectedAssetUri: String?
+    ): String {
+        return PinHistoryStore.update(
+            context = context,
+            id = id,
+            imageUri = imageUri,
+            annotationSessionId = annotationSessionId,
+            sourceType = sourceType,
+            metadata = metadata,
+            protectedAssetUri = protectedAssetUri
+        )
     }
 
     override fun list(): List<PinHistoryRecord> = PinHistoryStore.list(context)

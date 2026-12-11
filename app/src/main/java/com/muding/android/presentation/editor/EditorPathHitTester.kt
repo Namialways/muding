@@ -14,7 +14,7 @@ import com.muding.android.domain.model.DrawingTool
 import kotlin.math.max
 
 class EditorPathHitTester(
-    private val textMeasurer: TextMeasurer
+    private val textMeasurer: TextMeasurer?
 ) {
     fun actualTextBounds(path: DrawingPath.TextPath): Rect {
         val layout = measureText(path)
@@ -71,7 +71,7 @@ class EditorPathHitTester(
     }
 
     fun measureText(path: DrawingPath.TextPath): TextLayoutResult {
-        return textMeasurer.measure(
+        return requireNotNull(textMeasurer).measure(
             text = path.text,
             style = TextStyle(
                 color = path.color,

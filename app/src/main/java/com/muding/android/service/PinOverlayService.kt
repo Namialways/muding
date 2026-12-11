@@ -24,6 +24,7 @@ import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.muding.android.app.AppGraph
 import com.muding.android.data.image.ImageExportRepository
+import com.muding.android.data.repository.AnnotationSessionRepository
 import com.muding.android.data.repository.PinHistoryRepository
 import com.muding.android.data.repository.RecentPinRepository
 import com.muding.android.data.settings.AppSettingsRepository
@@ -53,6 +54,7 @@ class PinOverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
     private val lifecycleRegistry = LifecycleRegistry(this)
     private val serviceScope = CoroutineScope(Dispatchers.Main)
     private lateinit var settingsRepository: AppSettingsRepository
+    private lateinit var annotationSessionRepository: AnnotationSessionRepository
     private lateinit var pinHistoryRepository: PinHistoryRepository
     private lateinit var recentPinRepository: RecentPinRepository
     private lateinit var pinCreationCoordinator: PinCreationCoordinator
@@ -81,6 +83,7 @@ class PinOverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         lifecycleRegistry.currentState = Lifecycle.State.CREATED
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         settingsRepository = AppGraph.appSettingsRepository(this)
+        annotationSessionRepository = AppGraph.annotationSessionRepository(this)
         pinHistoryRepository = AppGraph.pinHistoryRepository(this)
         recentPinRepository = AppGraph.recentPinRepository(this)
         pinCreationCoordinator = AppGraph.pinCreationCoordinator(this)
@@ -110,6 +113,7 @@ class PinOverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
 
         val imageUriString = intent?.getStringExtra(EXTRA_IMAGE_URI)
         val annotationSessionId = intent?.getStringExtra(EXTRA_ANNOTATION_SESSION_ID)
+        val historyRecordId = intent?.getStringExtra(EXTRA_HISTORY_RECORD_ID)?.takeIf { it.isNotBlank() }
         val initialContentWidthPx = intent?.getIntExtra(EXTRA_INITIAL_CONTENT_WIDTH_PX, 0)?.takeIf { it > 0 }
         val initialContentHeightPx = intent?.getIntExtra(EXTRA_INITIAL_CONTENT_HEIGHT_PX, 0)?.takeIf { it > 0 }
         val historySourceType = PinHistorySourceType.fromValue(intent?.getStringExtra(EXTRA_HISTORY_SOURCE))
@@ -130,6 +134,7 @@ class PinOverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
                         initialContentWidthPx = initialContentWidthPx,
                         initialContentHeightPx = initialContentHeightPx,
                         historySourceType = historySourceType,
+                        historyRecordId = historyRecordId,
                         historyMetadata = PinHistoryMetadata(
                             displayName = historyDisplayName,
                             textPreview = historyTextPreview,
@@ -176,6 +181,7 @@ class PinOverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
                     initialContentWidthPx = null,
                     initialContentHeightPx = null,
                     historySourceType = PinHistorySourceType.RESTORED_PIN,
+                    historyRecordId = historyRecord?.id,
                     historyMetadata = PinHistoryMetadata(
                         displayName = historyRecord?.displayName,
                         textPreview = historyRecord?.textPreview,
@@ -250,6 +256,7 @@ class PinOverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         initialContentWidthPx: Int?,
         initialContentHeightPx: Int?,
         historySourceType: PinHistorySourceType,
+        historyRecordId: String? = null,
         historyMetadata: PinHistoryMetadata
     ) {
         if (historySourceType == PinHistorySourceType.RESTORED_PIN) {
@@ -271,6 +278,7 @@ class PinOverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
             textPreview = historyMetadata.textPreview,
             sourceType = historySourceType
         )
+        var boundHistoryRecordId: String? = historyRecordId
         val controller = PinOverlayWindowController(
             context = this,
             windowManager = windowManager,
@@ -295,7 +303,8 @@ class PinOverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
                     context = this@PinOverlayService,
                     request = EditorLaunchRequest(
                         imageUri = imageUriString,
-                        annotationSessionId = annotationSessionId
+                        annotationSessionId = annotationSessionId,
+                        historyRecordId = boundHistoryRecordId
                     ),
                     launchInNewTask = true
                 )
@@ -314,7 +323,8 @@ class PinOverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
 
         if (controller.attach()) {
             overlays[overlayId] = controller
-            recordPinHistoryIfNeeded(
+            boundHistoryRecordId = recordPinHistoryIfNeeded(
+                existingRecordId = historyRecordId,
                 imageUri = imageUriString,
                 annotationSessionId = annotationSessionId,
                 sourceType = historySourceType,
@@ -448,24 +458,40 @@ class PinOverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
     }
 
     private fun recordPinHistoryIfNeeded(
+        existingRecordId: String?,
         imageUri: String,
         annotationSessionId: String?,
         sourceType: PinHistorySourceType,
         metadata: PinHistoryMetadata
-    ) {
+    ): String? {
         val pinHistorySettings = settingsRepository.getPinHistorySettings()
-        if (!pinHistorySettings.enabled) return
-        pinHistoryRepository.save(
-            imageUri = imageUri,
-            annotationSessionId = annotationSessionId,
-            sourceType = sourceType,
-            metadata = metadata
-        )
+        if (!pinHistorySettings.enabled) return existingRecordId
+        val savedId = if (!existingRecordId.isNullOrBlank()) {
+            val protectedSourceUri = annotationSessionId?.let { sessionId ->
+                annotationSessionRepository.get(sessionId)?.sourceImageUri
+            }
+            pinHistoryRepository.update(
+                id = existingRecordId,
+                imageUri = imageUri,
+                annotationSessionId = annotationSessionId,
+                sourceType = sourceType,
+                metadata = metadata,
+                protectedAssetUri = protectedSourceUri
+            )
+        } else {
+            pinHistoryRepository.save(
+                imageUri = imageUri,
+                annotationSessionId = annotationSessionId,
+                sourceType = sourceType,
+                metadata = metadata
+            )
+        }
         pinHistoryRepository.prune(
             maxCount = pinHistorySettings.maxCount,
             maxDays = pinHistorySettings.retainDays
         )
         notifyManagerChanged()
+        return savedId
     }
 
     private fun setOverlayVisible(overlayId: String, visible: Boolean) {
@@ -625,6 +651,7 @@ class PinOverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         const val ACTION_TOGGLE_ALL_VISIBILITY = "com.muding.android.action.TOGGLE_ALL_VISIBILITY"
         const val EXTRA_IMAGE_URI = "extra_image_uri"
         const val EXTRA_ANNOTATION_SESSION_ID = "extra_annotation_session_id"
+        const val EXTRA_HISTORY_RECORD_ID = "extra_history_record_id"
         const val EXTRA_HISTORY_SOURCE = "extra_history_source"
         const val EXTRA_HISTORY_DISPLAY_NAME = "extra_history_display_name"
         const val EXTRA_HISTORY_TEXT_PREVIEW = "extra_history_text_preview"

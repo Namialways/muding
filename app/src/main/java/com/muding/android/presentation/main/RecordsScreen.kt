@@ -365,7 +365,7 @@ private fun PinRecordGridCard(
     var menuExpanded by remember { mutableStateOf(false) }
 
     val badgeLabel = when {
-        item.editable -> "可编辑"
+        item.editable -> "已标注"
         item.rawRecord.sourceType == PinHistorySourceType.OCR_TEXT ||
             item.rawRecord.sourceType == PinHistorySourceType.CLIPBOARD_TEXT -> "文字"
         else -> null
@@ -505,7 +505,7 @@ private fun PinRecordGridCard(
                 }
             )
             DropdownMenuItem(
-                text = { Text(if (item.editable) "继续编辑" else "进入编辑") },
+                text = { Text(if (item.editable) "修改标注" else "标注编辑") },
                 leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
                 onClick = {
                     menuExpanded = false

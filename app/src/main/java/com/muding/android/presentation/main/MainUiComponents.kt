@@ -704,7 +704,7 @@ fun PinHistoryRecordCard(
                     ) {
                         SummaryPill(text = item.sourceLabel, emphasized = true)
                         if (item.editable) {
-                            SummaryPill(text = "可继续编辑")
+                            SummaryPill(text = "已标注")
                         }
                         item.dimensionLabel?.let { dimensionLabel ->
                             SummaryPill(text = dimensionLabel)

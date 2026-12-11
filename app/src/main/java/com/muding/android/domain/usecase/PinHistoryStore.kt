@@ -84,6 +84,61 @@ object PinHistoryStore {
         return record.id
     }
 
+    fun update(
+        context: Context,
+        id: String,
+        imageUri: String,
+        annotationSessionId: String?,
+        sourceType: PinHistorySourceType,
+        metadata: PinHistoryMetadata = PinHistoryMetadata(),
+        protectedAssetUri: String? = null
+    ): String {
+        val existing = get(context, id)
+            ?: return put(
+                context = context,
+                imageUri = imageUri,
+                annotationSessionId = annotationSessionId,
+                sourceType = sourceType,
+                metadata = metadata
+            )
+        val assetKey = "${id}_${System.currentTimeMillis()}"
+        val persistentImageUri = persistImageForHistoryIfNeeded(
+            context = context,
+            imageUri = imageUri,
+            recordId = assetKey
+        )
+        if (existing.imageUri != persistentImageUri && existing.imageUri != protectedAssetUri) {
+            deleteHistoryAssetIfOwned(context, existing.imageUri)
+        }
+        val resolvedDisplayName = metadata.displayName
+            ?.trim()
+            .takeUnless { it.isNullOrBlank() }
+            ?: existing.displayName
+        val resolvedTextPreview = metadata.textPreview
+            ?.trim()
+            ?.replace(Regex("\\s+"), " ")
+            ?.take(120)
+            .takeUnless { it.isNullOrBlank() }
+            ?: existing.textPreview
+        val resolvedSourceType = if (sourceType == PinHistorySourceType.RESTORED_PIN) {
+            existing.sourceType
+        } else {
+            sourceType
+        }
+        val updated = existing.copy(
+            imageUri = persistentImageUri,
+            annotationSessionId = annotationSessionId,
+            createdAt = System.currentTimeMillis(),
+            sourceType = resolvedSourceType,
+            displayName = resolvedDisplayName,
+            textPreview = resolvedTextPreview,
+            widthPx = metadata.widthPx?.takeIf { it > 0 } ?: existing.widthPx,
+            heightPx = metadata.heightPx?.takeIf { it > 0 } ?: existing.heightPx
+        )
+        recordFile(context, updated.id).writeText(serialize(updated), Charsets.UTF_8)
+        return updated.id
+    }
+
     fun list(context: Context): List<PinHistoryRecord> {
         return historyDirectory(context)
             .listFiles { file -> file.extension.equals("json", ignoreCase = true) }

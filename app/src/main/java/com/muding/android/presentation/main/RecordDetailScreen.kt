@@ -63,7 +63,7 @@ fun RecordDetailScreen(
                     Text("恢复贴图")
                 }
                 OutlinedButton(onClick = onEdit, modifier = Modifier.weight(1f)) {
-                    Text(if (record.annotationSessionId.isNullOrBlank()) "进入编辑" else "继续编辑")
+                    Text(if (record.annotationSessionId.isNullOrBlank()) "标注编辑" else "修改标注")
                 }
             }
         }
@@ -119,8 +119,8 @@ fun RecordDetailScreen(
                 InlineValueRow(label = "时间", value = formatTimestamp(record.createdAt))
                 InlineValueRow(label = "来源", value = historySourceLabel(record.sourceType))
                 InlineValueRow(
-                    label = "编辑状态",
-                    value = if (record.annotationSessionId.isNullOrBlank()) "无工程" else "可继续编辑"
+                    label = "标注状态",
+                    value = if (record.annotationSessionId.isNullOrBlank()) "无标注" else "已保存标注"
                 )
                 record.widthPx?.let { width ->
                     val height = record.heightPx ?: return@let

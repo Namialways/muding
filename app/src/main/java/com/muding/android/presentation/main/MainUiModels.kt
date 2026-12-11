@@ -67,7 +67,7 @@ enum class RecordsFilter(
     ALL("全部", ""),
     IMAGES("图片", ""),
     TEXT("文字", ""),
-    EDITABLE("可编辑", "")
+    EDITABLE("已标注", "")
 }
 
 enum class RecordsSortOrder(
@@ -76,7 +76,7 @@ enum class RecordsSortOrder(
     NEWEST("最新"),
     OLDEST("最早"),
     SOURCE("来源"),
-    EDITABLE("可编辑优先")
+    EDITABLE("已标注优先")
 }
 
 enum class RecordDateBucket(

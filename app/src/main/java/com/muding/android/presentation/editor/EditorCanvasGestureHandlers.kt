@@ -14,16 +14,16 @@ data class EditorCanvasCallbacks(
     val onPathSelectionChanged: (Int?, DrawingPath?) -> Unit
 )
 
-fun handleMoveDragStart(
+fun tryStartDirectManipulation(
     interactionState: EditorCanvasInteractionState,
     pathHitTester: EditorPathHitTester,
     paths: List<DrawingPath>,
     selectedPathIndex: Int?,
     selectionHitRadius: Float,
     callbacks: EditorCanvasCallbacks,
-    fallbackOffset: Offset
-) {
-    val dragStartOffset = interactionState.moveGestureDownOffset ?: fallbackOffset
+    offset: Offset
+): Boolean {
+    val dragStartOffset = interactionState.moveGestureDownOffset ?: offset
     val selectedPath = selectedPathIndex?.let(paths::getOrNull)
     val activeHandle = selectedPath?.let { resizeHandleHit(it, dragStartOffset) }
     if (selectedPathIndex != null && activeHandle != null) {
@@ -31,7 +31,7 @@ fun handleMoveDragStart(
         interactionState.originalDragPath = selectedPath
         interactionState.activePreviewPath = selectedPath
         callbacks.onPathSelectionChanged(selectedPathIndex, selectedPath)
-        return
+        return true
     }
 
     if (
@@ -44,7 +44,7 @@ fun handleMoveDragStart(
         interactionState.originalDragPath = selectedPath
         interactionState.activePreviewPath = selectedPath
         callbacks.onPathSelectionChanged(selectedPathIndex, selectedPath)
-        return
+        return true
     }
 
     val hitIndex = pathHitTester.hitEditableIndexAt(paths, dragStartOffset, selectionHitRadius)
@@ -53,8 +53,34 @@ fun handleMoveDragStart(
         interactionState.movingPathIndex = hitIndex
         interactionState.originalDragPath = hitPath
         interactionState.activePreviewPath = hitPath
+        callbacks.onPathSelectionChanged(hitIndex, hitPath)
+        return true
     }
-    callbacks.onPathSelectionChanged(hitIndex, hitPath)
+
+    return false
+}
+
+fun handleMoveDragStart(
+    interactionState: EditorCanvasInteractionState,
+    pathHitTester: EditorPathHitTester,
+    paths: List<DrawingPath>,
+    selectedPathIndex: Int?,
+    selectionHitRadius: Float,
+    callbacks: EditorCanvasCallbacks,
+    fallbackOffset: Offset
+) {
+    val started = tryStartDirectManipulation(
+        interactionState = interactionState,
+        pathHitTester = pathHitTester,
+        paths = paths,
+        selectedPathIndex = selectedPathIndex,
+        selectionHitRadius = selectionHitRadius,
+        callbacks = callbacks,
+        offset = fallbackOffset
+    )
+    if (!started) {
+        callbacks.onPathSelectionChanged(null, null)
+    }
 }
 
 fun handleMoveDrag(
@@ -154,6 +180,78 @@ fun handleShapeDragStart(
     callbacks.onPathSelectionChanged(null, null)
     interactionState.startPoint = offset
     interactionState.endPoint = offset
+}
+
+fun handleShapeOrManipulateDragStart(
+    interactionState: EditorCanvasInteractionState,
+    pathHitTester: EditorPathHitTester,
+    paths: List<DrawingPath>,
+    selectedPathIndex: Int?,
+    selectionHitRadius: Float,
+    callbacks: EditorCanvasCallbacks,
+    offset: Offset
+) {
+    val startedManipulation = tryStartDirectManipulation(
+        interactionState = interactionState,
+        pathHitTester = pathHitTester,
+        paths = paths,
+        selectedPathIndex = selectedPathIndex,
+        selectionHitRadius = selectionHitRadius,
+        callbacks = callbacks,
+        offset = offset
+    )
+    if (!startedManipulation) {
+        handleShapeDragStart(
+            interactionState = interactionState,
+            callbacks = callbacks,
+            offset = interactionState.moveGestureDownOffset ?: offset
+        )
+    }
+}
+
+fun handleShapeOrManipulateDrag(
+    interactionState: EditorCanvasInteractionState,
+    dragAmount: Offset,
+    position: Offset
+) {
+    if (interactionState.resizingState != null || interactionState.movingPathIndex != null) {
+        handleMoveDrag(
+            interactionState = interactionState,
+            dragAmount = dragAmount,
+            touch = position
+        )
+    } else {
+        handleShapeDrag(interactionState, position)
+    }
+}
+
+fun handleShapeOrManipulateDragEnd(
+    interactionState: EditorCanvasInteractionState,
+    paths: List<DrawingPath>,
+    currentTool: DrawingTool?,
+    currentColor: Color,
+    strokeWidth: Float,
+    shapeFilled: Boolean,
+    creationThreshold: Float,
+    callbacks: EditorCanvasCallbacks
+) {
+    if (interactionState.resizingState != null || interactionState.movingPathIndex != null) {
+        handleMoveDragEnd(
+            interactionState = interactionState,
+            paths = paths,
+            callbacks = callbacks
+        )
+    } else {
+        handleShapeDragEnd(
+            interactionState = interactionState,
+            currentTool = currentTool,
+            currentColor = currentColor,
+            strokeWidth = strokeWidth,
+            shapeFilled = shapeFilled,
+            creationThreshold = creationThreshold,
+            callbacks = callbacks
+        )
+    }
 }
 
 fun handleShapeDrag(

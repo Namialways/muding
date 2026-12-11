@@ -240,7 +240,8 @@ class MainActivity : ComponentActivity() {
                                     textPreview = record.textPreview,
                                     widthPx = record.widthPx,
                                     heightPx = record.heightPx
-                                )
+                                ),
+                                historyRecordId = record.id
                             )
                             pinCreationCoordinator.startPinOverlay(this@MainActivity, request)
                         }
@@ -250,7 +251,8 @@ class MainActivity : ComponentActivity() {
                             this,
                             EditorLaunchRequest(
                                 imageUri = record.imageUri,
-                                annotationSessionId = record.annotationSessionId
+                                annotationSessionId = record.annotationSessionId,
+                                historyRecordId = record.id
                             )
                         )
                     },

@@ -54,14 +54,16 @@ class PinCreationCoordinator(
         source: PinSource,
         annotationSessionId: String? = null,
         preferredImageAsset: PinImageAsset? = null,
-        preferredHistoryMetadata: PinHistoryMetadata? = null
+        preferredHistoryMetadata: PinHistoryMetadata? = null,
+        historyRecordId: String? = null
     ): ImagePinCreationRequest {
         val imageAsset = preferredImageAsset ?: resolveImageAsset(source)
         return ImagePinCreationRequest(
             source = source,
             imageAsset = imageAsset,
             annotationSessionId = annotationSessionId,
-            historyMetadata = preferredHistoryMetadata ?: buildHistoryMetadata(source, imageAsset)
+            historyMetadata = preferredHistoryMetadata ?: buildHistoryMetadata(source, imageAsset),
+            historyRecordId = historyRecordId
         )
     }
 
@@ -79,13 +81,15 @@ class PinCreationCoordinator(
         historyMetadata: PinHistoryMetadata = buildHistoryMetadata(
             source = createImageSource(sourceType, imageAsset.uri),
             imageAsset = imageAsset
-        )
+        ),
+        historyRecordId: String? = null
     ): ImagePinCreationRequest {
         return ImagePinCreationRequest(
             source = createImageSource(sourceType, imageAsset.uri),
             imageAsset = imageAsset,
             annotationSessionId = annotationSessionId,
-            historyMetadata = historyMetadata
+            historyMetadata = historyMetadata,
+            historyRecordId = historyRecordId
         )
     }
 
@@ -147,6 +151,7 @@ class PinCreationCoordinator(
         return Intent(context, PinOverlayService::class.java).apply {
             putExtra(PinOverlayService.EXTRA_IMAGE_URI, request.imageAsset.uri)
             putExtra(PinOverlayService.EXTRA_ANNOTATION_SESSION_ID, request.annotationSessionId)
+            putExtra(PinOverlayService.EXTRA_HISTORY_RECORD_ID, request.historyRecordId)
             putExtra(
                 PinOverlayService.EXTRA_HISTORY_SOURCE,
                 request.source.type.toHistorySourceType().value
@@ -181,6 +186,9 @@ class PinCreationCoordinator(
                 putExtra(AnnotationEditorActivity.EXTRA_ANNOTATION_SESSION_ID, request.annotationSessionId)
             } else {
                 putExtra(AnnotationEditorActivity.EXTRA_IMAGE_URI, request.imageUri)
+            }
+            if (!request.historyRecordId.isNullOrBlank()) {
+                putExtra(AnnotationEditorActivity.EXTRA_HISTORY_RECORD_ID, request.historyRecordId)
             }
         }
     }

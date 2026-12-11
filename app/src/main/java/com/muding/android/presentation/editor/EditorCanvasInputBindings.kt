@@ -205,7 +205,7 @@ fun Modifier.bindCanvasInteropInput(
     return pointerInteropFilter { event ->
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                if (currentTool == DrawingTool.MOVE) {
+                if (currentTool != DrawingTool.ERASER) {
                     interactionState.moveGestureDownOffset = toCanvasOffset(Offset(event.x, event.y))
                 }
                 if (currentTool != DrawingTool.ERASER) return@pointerInteropFilter false
@@ -252,6 +252,7 @@ fun Modifier.bindCanvasInteropInput(
 fun Modifier.bindCanvasDragGestures(
     currentTool: DrawingTool?,
     latestPaths: State<List<DrawingPath>>,
+    latestSelectedPathIndex: State<Int?>,
     currentColor: Color,
     strokeWidth: Float,
     shapeFilled: Boolean,
@@ -294,19 +295,28 @@ fun Modifier.bindCanvasDragGestures(
 
             DrawingTool.ARROW, DrawingTool.RECTANGLE, DrawingTool.CIRCLE -> detectDragGestures(
                 onDragStart = { offset ->
-                    handleShapeDragStart(
+                    handleShapeOrManipulateDragStart(
                         interactionState = interactionState,
+                        pathHitTester = pathHitTester,
+                        paths = latestPaths.value,
+                        selectedPathIndex = latestSelectedPathIndex.value,
+                        selectionHitRadius = selectionHitRadius,
                         callbacks = callbacks,
                         offset = toCanvasOffset(offset)
                     )
                 },
-                onDrag = { change, _ ->
-                    handleShapeDrag(interactionState, toCanvasOffset(change.position))
+                onDrag = { change, dragAmount ->
+                    handleShapeOrManipulateDrag(
+                        interactionState = interactionState,
+                        dragAmount = toCanvasDelta(dragAmount),
+                        position = toCanvasOffset(change.position)
+                    )
                     change.consume()
                 },
                 onDragEnd = {
-                    handleShapeDragEnd(
+                    handleShapeOrManipulateDragEnd(
                         interactionState = interactionState,
+                        paths = latestPaths.value,
                         currentTool = currentTool,
                         currentColor = currentColor,
                         strokeWidth = strokeWidth,
@@ -320,25 +330,38 @@ fun Modifier.bindCanvasDragGestures(
 
             DrawingTool.TEXT -> detectDragGestures(
                 onDragStart = { offset ->
-                    handleTextDragStart(
+                    val started = tryStartDirectManipulation(
                         interactionState = interactionState,
                         pathHitTester = pathHitTester,
                         paths = latestPaths.value,
-                        callbacks = callbacks,
+                        selectedPathIndex = latestSelectedPathIndex.value,
                         selectionHitRadius = selectionHitRadius,
+                        callbacks = callbacks,
                         offset = toCanvasOffset(offset)
                     )
+                    if (!started) {
+                        handleTextDragStart(
+                            interactionState = interactionState,
+                            pathHitTester = pathHitTester,
+                            paths = latestPaths.value,
+                            callbacks = callbacks,
+                            selectionHitRadius = selectionHitRadius,
+                            offset = toCanvasOffset(offset)
+                        )
+                    }
                 },
                 onDrag = { change, dragAmount ->
-                    handleTextDrag(
-                        interactionState = interactionState,
-                        paths = latestPaths.value,
-                        dragAmount = toCanvasDelta(dragAmount)
-                    )
+                    if (interactionState.resizingState != null || interactionState.movingPathIndex != null) {
+                        handleMoveDrag(
+                            interactionState = interactionState,
+                            dragAmount = toCanvasDelta(dragAmount),
+                            touch = toCanvasOffset(change.position)
+                        )
+                    }
                     change.consume()
                 },
                 onDragEnd = {
-                    handleTextDragEnd(
+                    handleMoveDragEnd(
                         interactionState = interactionState,
                         paths = latestPaths.value,
                         callbacks = callbacks
@@ -347,7 +370,61 @@ fun Modifier.bindCanvasDragGestures(
                 onDragCancel = { interactionState.resetDragState() }
             )
 
-            null -> Unit
+            null -> awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                val canvasDown = toCanvasOffset(down.position)
+                val selectedIdx = latestSelectedPathIndex.value
+                val paths = latestPaths.value
+                val selectedPath = selectedIdx?.let(paths::getOrNull)
+                val hitHandle = selectedPath?.let { resizeHandleHit(it, canvasDown) } != null
+                val hitPath = pathHitTester.hitEditableIndexAt(paths, canvasDown, selectionHitRadius) != null
+                if (!hitHandle && !hitPath) {
+                    return@awaitEachGesture
+                }
+                val outcome = awaitMoveGestureOutcome(
+                    pointerId = down.id,
+                    startPosition = down.position,
+                    touchSlopPx = viewConfiguration.touchSlop,
+                    longPressTimeoutMs = viewConfiguration.longPressTimeoutMillis
+                )
+                if (outcome is MoveGestureOutcome.Drag) {
+                    if (currentEvent.changes.count { it.pressed } >= 2) {
+                        return@awaitEachGesture
+                    }
+                    val started = tryStartDirectManipulation(
+                        interactionState = interactionState,
+                        pathHitTester = pathHitTester,
+                        paths = latestPaths.value,
+                        selectedPathIndex = latestSelectedPathIndex.value,
+                        selectionHitRadius = selectionHitRadius,
+                        callbacks = callbacks,
+                        offset = canvasDown
+                    )
+                    if (!started) return@awaitEachGesture
+                    handleMoveDrag(
+                        interactionState = interactionState,
+                        dragAmount = toCanvasDelta(outcome.overSlop),
+                        touch = toCanvasOffset(outcome.change.position)
+                    )
+                    outcome.change.consume()
+                    drag(outcome.change.id) { change ->
+                        if (currentEvent.changes.count { it.pressed } >= 2) {
+                            return@drag
+                        }
+                        handleMoveDrag(
+                            interactionState = interactionState,
+                            dragAmount = toCanvasDelta(change.positionChange()),
+                            touch = toCanvasOffset(change.position)
+                        )
+                        change.consume()
+                    }
+                    handleMoveDragEnd(
+                        interactionState = interactionState,
+                        paths = latestPaths.value,
+                        callbacks = callbacks
+                    )
+                }
+            }
         }
     }
 }
@@ -423,18 +500,71 @@ fun Modifier.bindCanvasTapGestures(
 
             DrawingTool.ARROW, DrawingTool.RECTANGLE, DrawingTool.CIRCLE -> {
                 detectTapGestures(
-                    onTap = { callbacks.onPathSelectionChanged(null, null) }
+                    onTap = { offset ->
+                        handleMoveTap(
+                            pathHitTester = pathHitTester,
+                            paths = latestPaths.value,
+                            selectionHitRadius = selectionHitRadius,
+                            callbacks = callbacks,
+                            offset = toCanvasOffset(offset)
+                        )
+                    },
+                    onDoubleTap = { offset ->
+                        handleMoveTextEditRequest(
+                            pathHitTester = pathHitTester,
+                            paths = latestPaths.value,
+                            selectionHitRadius = selectionHitRadius,
+                            callbacks = callbacks,
+                            textEditState = textEditState,
+                            offset = toCanvasOffset(offset)
+                        )
+                    }
                 )
             }
 
-            DrawingTool.PEN -> Unit
+            DrawingTool.PEN -> detectTapGestures(
+                onTap = { offset ->
+                    handleMoveTap(
+                        pathHitTester = pathHitTester,
+                        paths = latestPaths.value,
+                        selectionHitRadius = selectionHitRadius,
+                        callbacks = callbacks,
+                        offset = toCanvasOffset(offset)
+                    )
+                }
+            )
             DrawingTool.ERASER -> Unit
 
             null -> detectTapGestures(
-                onTap = { callbacks.onPathSelectionChanged(null, null) },
-                onDoubleTap = {
-                    callbacks.onPathSelectionChanged(null, null)
-                    onViewportResetRequested()
+                onTap = { offset ->
+                    handleMoveTap(
+                        pathHitTester = pathHitTester,
+                        paths = latestPaths.value,
+                        selectionHitRadius = selectionHitRadius,
+                        callbacks = callbacks,
+                        offset = toCanvasOffset(offset)
+                    )
+                },
+                onDoubleTap = { offset ->
+                    val canvasOffset = toCanvasOffset(offset)
+                    val hitIndex = pathHitTester.hitEditableIndexAt(
+                        latestPaths.value,
+                        canvasOffset,
+                        selectionHitRadius
+                    )
+                    if (hitIndex != null && latestPaths.value.getOrNull(hitIndex) is DrawingPath.TextPath) {
+                        handleMoveTextEditRequest(
+                            pathHitTester = pathHitTester,
+                            paths = latestPaths.value,
+                            selectionHitRadius = selectionHitRadius,
+                            callbacks = callbacks,
+                            textEditState = textEditState,
+                            offset = canvasOffset
+                        )
+                    } else {
+                        callbacks.onPathSelectionChanged(null, null)
+                        onViewportResetRequested()
+                    }
                 }
             )
         }
