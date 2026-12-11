@@ -1,4 +1,4 @@
-﻿package com.muding.android.presentation.crop
+package com.muding.android.presentation.crop
 
 import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
@@ -64,8 +64,10 @@ fun CaptureCropOverlay(
     ) {
         val hintMaxWidth = CropOverlayChromeLayout.hintMaxWidthDp(maxWidth.value.toInt()).dp
 
+        val imageBitmap = remember(bitmap) { bitmap.asImageBitmap() }
+
         Image(
-            bitmap = bitmap.asImageBitmap(),
+            bitmap = imageBitmap,
             contentDescription = stringResource(R.string.crop_overlay_image_description),
             modifier = Modifier
                 .fillMaxSize()

@@ -24,8 +24,8 @@ android {
         applicationId = "com.muding.android"
         minSdk = 26
         targetSdk = 34
-        versionCode = ciVersionCode ?: 7
-        versionName = ciVersionName ?: "1.2.0"
+        versionCode = ciVersionCode ?: 8
+        versionName = ciVersionName ?: "1.2.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

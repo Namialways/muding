@@ -67,6 +67,15 @@ class MainActivity : ComponentActivity() {
     private lateinit var diagnosticLogExporter: DiagnosticLogExporter
     private lateinit var recordImageExporter: RecordImageExporter
     private var pendingUpdateInstallPath: String? = null
+    private var cachedRuntimeStorage = com.muding.android.domain.usecase.RuntimeStorageSnapshot(
+        screenshotsCacheBytes = 0L,
+        pinnedCacheBytes = 0L,
+        shareCacheBytes = 0L,
+        importCacheBytes = 0L,
+        textPinCacheBytes = 0L,
+        annotationSessionBytes = 0L,
+        pinHistoryBytes = 0L
+    )
 
     private var hasOverlayPermission by mutableStateOf(false)
     private var hasNotificationPermission by mutableStateOf(true)
@@ -283,9 +292,9 @@ class MainActivity : ComponentActivity() {
                                 }
                         }
                     },
-                    onRefreshRecords = {
+                    onRefreshRecords = { includeStorageScan ->
                         pruneRecords()
-                        buildSnapshot()
+                        buildSnapshot(includeStorageScan = includeStorageScan)
                     },
                     onCheckForUpdates = {
                         updateChecker.check(appVersionName())
@@ -394,12 +403,17 @@ class MainActivity : ComponentActivity() {
         )
     }
 
-    private fun buildSnapshot(): MainScreenSnapshot {
+    private fun buildSnapshot(includeStorageScan: Boolean = false): MainScreenSnapshot {
+        val storage = if (includeStorageScan) {
+            runtimeStorageRepository.snapshot().also { cachedRuntimeStorage = it }
+        } else {
+            cachedRuntimeStorage
+        }
         return MainScreenSnapshot(
             sessionFileCount = annotationSessionRepository.count(),
             recentClosedPinCount = recentPinRepository.count(),
             pinHistoryRecords = pinHistoryRepository.list(),
-            runtimeStorage = runtimeStorageRepository.snapshot()
+            runtimeStorage = storage
         )
     }
 
@@ -479,11 +493,12 @@ class MainActivity : ComponentActivity() {
         updateState: UpdateCheckUiState
     ) {
         try {
+            val latestStorage = runtimeStorageRepository.snapshot().also { cachedRuntimeStorage = it }
             val content = buildDiagnosticLogContent(
                 appVersionName = appVersionName(),
                 permissionState = permissionState,
                 updateState = updateState,
-                snapshot = snapshot,
+                snapshot = snapshot.copy(runtimeStorage = latestStorage),
                 floatingBallRunning = FloatingBallService.isRunningFlow.value,
                 floatingBallRuntimeSummary = FloatingBallService.describeRuntimeState()
             )

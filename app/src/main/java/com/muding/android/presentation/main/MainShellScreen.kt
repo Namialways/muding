@@ -112,7 +112,7 @@ fun MainScreen(
     onEditHistory: (PinHistoryRecord) -> Unit,
     onSaveHistoryToGallery: (PinHistoryRecord) -> Unit,
     onShareHistory: (PinHistoryRecord) -> Unit,
-    onRefreshRecords: () -> MainScreenSnapshot,
+    onRefreshRecords: (includeStorageScan: Boolean) -> MainScreenSnapshot,
     onCheckForUpdates: suspend () -> AppUpdateResult,
     initialLastAutoUpdateCheckAtMs: Long = 0L,
     initialIgnoredUpdateVersionTag: String? = null,
@@ -173,10 +173,10 @@ fun MainScreen(
     val isPreview = LocalInspectionMode.current
     val tokens = rememberMainUiTokens()
 
-    fun refreshRecordsAsync() {
+    fun refreshRecordsAsync(includeStorageScan: Boolean = false) {
         scope.launch {
             recordsLoading = true
-            snapshot = withContext(Dispatchers.IO) { onRefreshRecords() }
+            snapshot = withContext(Dispatchers.IO) { onRefreshRecords(includeStorageScan) }
             recordsLoading = false
         }
     }
@@ -198,12 +198,12 @@ fun MainScreen(
         }
     }
 
-    fun runRecordsMutation(task: () -> Unit) {
+    fun runRecordsMutation(includeStorageScan: Boolean = false, task: () -> Unit) {
         scope.launch {
             recordsLoading = true
             snapshot = withContext(Dispatchers.IO) {
                 task()
-                onRefreshRecords()
+                onRefreshRecords(includeStorageScan)
             }
             recordsLoading = false
         }
@@ -292,7 +292,15 @@ fun MainScreen(
     LaunchedEffect(hasOverlayPermission, recordsRefreshTick) {
         permissionGranted = hasOverlayPermission
         if (!isPreview) {
-            refreshRecordsAsync()
+            refreshRecordsAsync(
+                includeStorageScan = currentSettingsSection == SettingsSection.STORAGE_AND_RECORDS
+            )
+        }
+    }
+
+    LaunchedEffect(currentSettingsSection) {
+        if (!isPreview && currentSettingsSection == SettingsSection.STORAGE_AND_RECORDS) {
+            refreshRecordsAsync(includeStorageScan = true)
         }
     }
 
@@ -462,7 +470,6 @@ fun MainScreen(
                 retainDays = retainDays,
                 snapshot = snapshot,
                 appVersionName = appVersionName,
-                permissionSupportUiState = permissionSupportUiState,
                 updateCheckUiState = updateCheckUiState,
                 updateDownloadUiState = updateDownloadUiState,
                 onOpenSection = { currentSettingsSection = it },
@@ -522,16 +529,15 @@ fun MainScreen(
                 onPinHistoryRetentionChanged = { count, days ->
                     maxPinHistoryCount = count
                     pinHistoryRetainDays = days
-                    runRecordsMutation { onPinHistoryRetentionChanged(count, days) }
+                    runRecordsMutation(includeStorageScan = true) { onPinHistoryRetentionChanged(count, days) }
                 },
                 onProjectRecordRetentionChanged = { count, days ->
                     maxSessionCount = count
                     retainDays = days
-                    runRecordsMutation { onProjectRecordRetentionChanged(count, days) }
+                    runRecordsMutation(includeStorageScan = true) { onProjectRecordRetentionChanged(count, days) }
                 },
                 onCheckForUpdates = { checkForUpdates() },
                 onDownloadUpdate = { asset -> downloadAndInstallUpdate(asset) },
-                onCancelUpdateDownload = { cancelUpdateDownload() },
                 onOpenReleasePage = { releaseUrl ->
                     onOpenReleasePage(releaseUrl)
                 },
@@ -543,8 +549,7 @@ fun MainScreen(
                         updateCheckUiState
                     )
                 },
-                onRequestPermission = onRequestPermission,
-                onClearWorkRecords = { runRecordsMutation { onClearWorkRecords() } },
+                onClearWorkRecords = { runRecordsMutation(includeStorageScan = true) { onClearWorkRecords() } },
                 onResetApplication = {
                     recordsLoading = true
                     onResetApplication()

@@ -29,6 +29,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -138,8 +139,11 @@ fun PinManagerContent(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
+                                val thumbnailBitmap = remember(overlay.bitmap) {
+                                    overlay.bitmap.asImageBitmap()
+                                }
                                 Image(
-                                    bitmap = overlay.bitmap.asImageBitmap(),
+                                    bitmap = thumbnailBitmap,
                                     contentDescription = overlay.title,
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier
