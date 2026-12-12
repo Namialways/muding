@@ -22,7 +22,7 @@ android {
 
     defaultConfig {
         applicationId = "com.muding.android"
-        minSdk = 26
+        minSdk = 30
         targetSdk = 34
         versionCode = ciVersionCode ?: 9
         versionName = ciVersionName ?: "1.3.0"

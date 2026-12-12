@@ -79,12 +79,10 @@ class ImageCropActivity : ComponentActivity() {
     }
 
     private fun cropPreviewTarget(): BitmapDecodeSizing.DecodeTarget {
-        val metrics = DisplayMetrics()
-        @Suppress("DEPRECATION")
-        windowManager.defaultDisplay.getRealMetrics(metrics)
+        val bounds = windowManager.currentWindowMetrics.bounds
         return BitmapDecodeSizing.cropPreviewTarget(
-            screenWidthPx = metrics.widthPixels,
-            screenHeightPx = metrics.heightPixels
+            screenWidthPx = bounds.width(),
+            screenHeightPx = bounds.height()
         )
     }
 

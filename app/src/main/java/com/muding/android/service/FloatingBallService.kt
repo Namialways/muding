@@ -149,7 +149,9 @@ class FloatingBallService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         ocrFlowCoordinator = AppGraph.ocrFlowCoordinator(this)
         onboardingGuideState = OnboardingGuideState.fromProgress(settingsRepository.getOnboardingGuideProgress())
 
-        showFloatingBall()
+        if (settingsRepository.isFloatingBallEnabled()) {
+            showFloatingBall()
+        }
         activeInstance = this
         _isRunningFlow.value = floatingView != null
         DiagnosticEventLogger.record(DIAG_TAG, "onCreate: floatingViewAttached=${floatingView != null}")
@@ -161,16 +163,29 @@ class FloatingBallService : Service(), LifecycleOwner, SavedStateRegistryOwner {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_REFRESH_FLOATING_BALL_APPEARANCE -> {
-                recreateFloatingBall()
+                if (settingsRepository.isFloatingBallEnabled()) {
+                    recreateFloatingBall()
+                }
             }
 
             ACTION_RESTORE_FLOATING_BALL_VISIBILITY -> {
                 restoreFloatingBall()
             }
 
+            ACTION_TRIGGER_QUICK_TILE_CAPTURE -> {
+                val delayMs = intent.getLongExtra(EXTRA_CAPTURE_DELAY_MS, 360L).coerceIn(0L, 1_500L)
+                DiagnosticEventLogger.record(DIAG_TAG, "quickTile capture requested (delayMs=$delayMs, hasBall=${floatingView != null})")
+                mainHandler.postDelayed({ startStandardScreenshot() }, delayMs)
+            }
+
             ACTION_START_SCREENSHOT -> {
                 val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, Activity.RESULT_CANCELED)
-                val resultData = intent.getParcelableExtra<Intent>(EXTRA_RESULT_DATA)
+                val resultData = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    intent.getParcelableExtra(EXTRA_RESULT_DATA, Intent::class.java)
+                } else {
+                    @Suppress("DEPRECATION")
+                    intent.getParcelableExtra(EXTRA_RESULT_DATA)
+                }
                 val captureAfterPermission =
                     intent.getBooleanExtra(EXTRA_CAPTURE_AFTER_PERMISSION, false)
                 handleScreenshotPermissionResult(
@@ -178,6 +193,13 @@ class FloatingBallService : Service(), LifecycleOwner, SavedStateRegistryOwner {
                     resultData = resultData,
                     captureAfterPermission = captureAfterPermission
                 )
+            }
+
+            null -> {
+                if (floatingView == null && settingsRepository.isFloatingBallEnabled()) {
+                    showFloatingBall()
+                    _isRunningFlow.value = floatingView != null
+                }
             }
         }
         return START_STICKY
@@ -211,15 +233,11 @@ class FloatingBallService : Service(), LifecycleOwner, SavedStateRegistryOwner {
             floatingView?.visibility = View.GONE
             createNotificationChannel()
             try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    startForeground(
-                        NOTIFICATION_ID,
-                        createNotification(),
-                        ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
-                    )
-                } else {
-                    startForeground(NOTIFICATION_ID, createNotification())
-                }
+                startForeground(
+                    NOTIFICATION_ID,
+                    createNotification(),
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+                )
                 projectionForegroundActive = true
                 screenshotManager.initMediaProjection(resultCode, resultData)
                 projectionSessionTimeoutController.startSession()
@@ -256,12 +274,7 @@ class FloatingBallService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         val params = floatingBallParams ?: WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-            } else {
-                @Suppress("DEPRECATION")
-                WindowManager.LayoutParams.TYPE_PHONE
-            },
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT
@@ -269,9 +282,7 @@ class FloatingBallService : Service(), LifecycleOwner, SavedStateRegistryOwner {
             gravity = Gravity.TOP or Gravity.START
         }
         if (shouldResolveInitialPosition) {
-            val display = windowManager.defaultDisplay
-            val screenSize = Point()
-            display.getRealSize(screenSize)
+            val screenSize = currentScreenSize()
             val startPoint = FloatingBallInitialPositioning.resolve(
                 screenWidth = screenSize.x,
                 screenHeight = screenSize.y,
@@ -303,9 +314,7 @@ class FloatingBallService : Service(), LifecycleOwner, SavedStateRegistryOwner {
                         onPositionChange = { dx, dy ->
                             cancelSnap()
                             floatingBallHalfHidden.value = false
-                            val display = windowManager.defaultDisplay
-                            val size = Point()
-                            display.getRealSize(size)
+                            val size = currentScreenSize()
 
                             val nextX = (floatingBallX.intValue + dx.roundToInt())
                                 .coerceIn(0, (size.x - appearance.dragBoundPx).coerceAtLeast(0))
@@ -697,12 +706,7 @@ class FloatingBallService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-            } else {
-                @Suppress("DEPRECATION")
-                WindowManager.LayoutParams.TYPE_PHONE
-            },
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
@@ -899,20 +903,17 @@ class FloatingBallService : Service(), LifecycleOwner, SavedStateRegistryOwner {
             }
             setFloatingMenuExpanded(false)
             floatingBallHalfHidden.value = false
-            floatingView?.visibility = View.VISIBLE
+            val currentBallView = floatingView ?: return@post
+            currentBallView.visibility = View.VISIBLE
             floatingBallParams?.let { params ->
-                val display = windowManager.defaultDisplay
-                val size = Point()
-                display.getRealSize(size)
+                val size = currentScreenSize()
                 val maxVisibleX = (size.x - loadFloatingBallAppearance().dragBoundPx).coerceAtLeast(0)
                 val visibleX = floatingBallX.intValue.coerceIn(0, maxVisibleX)
                 floatingBallX.intValue = visibleX
                 params.x = visibleX
                 params.y = floatingBallY.intValue
                 try {
-                    floatingView?.let { view ->
-                        windowManager.updateViewLayout(view, params)
-                    }
+                    windowManager.updateViewLayout(currentBallView, params)
                 } catch (_: Exception) {
                 }
                 scheduleSnapToEdge(params)
@@ -927,17 +928,8 @@ class FloatingBallService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         } catch (_: Exception) {
         }
         if (projectionForegroundActive) {
-            stopForegroundCompat()
-            projectionForegroundActive = false
-        }
-    }
-
-    private fun stopForegroundCompat() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             stopForeground(STOP_FOREGROUND_REMOVE)
-        } else {
-            @Suppress("DEPRECATION")
-            stopForeground(true)
+            projectionForegroundActive = false
         }
     }
 
@@ -1002,9 +994,7 @@ class FloatingBallService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         val view = floatingHintView ?: return
         val params = floatingHintParams ?: return
         val ballParams = floatingBallParams ?: return
-        val display = windowManager.defaultDisplay
-        val screenSize = Point()
-        display.getRealSize(screenSize)
+        val screenSize = currentScreenSize()
         val hintWidth = view.width.takeIf { it > 0 } ?: view.measuredWidth
         val hintHeight = view.height.takeIf { it > 0 } ?: view.measuredHeight
         if (hintWidth <= 0 || hintHeight <= 0) {
@@ -1063,9 +1053,7 @@ class FloatingBallService : Service(), LifecycleOwner, SavedStateRegistryOwner {
             cancelSnap()
             floatingBallHalfHidden.value = false
             floatingBallParams?.let { params ->
-                val display = windowManager.defaultDisplay
-                val size = Point()
-                display.getRealSize(size)
+                val size = currentScreenSize()
                 val maxVisibleX = (size.x - loadFloatingBallAppearance().dragBoundPx).coerceAtLeast(0)
                 val clampedX = params.x.coerceIn(0, maxVisibleX)
                 if (params.x != clampedX) {
@@ -1196,9 +1184,7 @@ class FloatingBallService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         val menuView = floatingMenuView ?: return
         val menuParams = floatingMenuParams ?: return
         val appearance = loadFloatingBallAppearance()
-        val display = windowManager.defaultDisplay
-        val size = Point()
-        display.getRealSize(size)
+        val size = currentScreenSize()
         val screenWidth = size.x
         val screenHeight = size.y
         val menuWidth = menuView.width.takeIf { it > 0 } ?: menuView.measuredWidth
@@ -1258,12 +1244,7 @@ class FloatingBallService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         return WindowManager.LayoutParams(
             width,
             height,
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-            } else {
-                @Suppress("DEPRECATION")
-                WindowManager.LayoutParams.TYPE_PHONE
-            },
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             flags,
             PixelFormat.TRANSLUCENT
         ).apply {
@@ -1273,18 +1254,21 @@ class FloatingBallService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         }
     }
 
+    private fun currentScreenSize(): Point {
+        val bounds = windowManager.currentWindowMetrics.bounds
+        return Point(bounds.width(), bounds.height())
+    }
+
     private fun createNotificationChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                CHANNEL_ID,
-                "幕钉服务",
-                NotificationManager.IMPORTANCE_LOW
-            ).apply {
-                description = "幕钉悬浮截图服务"
-            }
-            val notificationManager = getSystemService(NotificationManager::class.java)
-            notificationManager.createNotificationChannel(channel)
+        val channel = NotificationChannel(
+            CHANNEL_ID,
+            "幕钉服务",
+            NotificationManager.IMPORTANCE_LOW
+        ).apply {
+            description = "幕钉悬浮截图服务"
         }
+        val notificationManager = getSystemService(NotificationManager::class.java)
+        notificationManager.createNotificationChannel(channel)
     }
 
     private fun createNotification(): Notification {
@@ -1332,9 +1316,7 @@ class FloatingBallService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         if (floatingMenuExpanded.value) {
             return
         }
-        val display = windowManager.defaultDisplay
-        val size = Point()
-        display.getRealSize(size)
+        val size = currentScreenSize()
         val screenWidth = size.x
 
         val viewWidth = (floatingView?.width?.takeIf { it > 0 }
@@ -1466,6 +1448,8 @@ class FloatingBallService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         }
 
         const val ACTION_START_SCREENSHOT = "com.muding.android.action.START_SCREENSHOT"
+        const val ACTION_TRIGGER_QUICK_TILE_CAPTURE =
+            "com.muding.android.action.TRIGGER_QUICK_TILE_CAPTURE"
         const val ACTION_REFRESH_FLOATING_BALL_APPEARANCE =
             "com.muding.android.action.REFRESH_FLOATING_BALL_APPEARANCE"
         const val ACTION_RESTORE_FLOATING_BALL_VISIBILITY =
@@ -1473,6 +1457,7 @@ class FloatingBallService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         const val EXTRA_RESULT_CODE = "extra_result_code"
         const val EXTRA_RESULT_DATA = "extra_result_data"
         const val EXTRA_CAPTURE_AFTER_PERMISSION = "extra_capture_after_permission"
+        const val EXTRA_CAPTURE_DELAY_MS = "extra_capture_delay_ms"
         private const val PROJECTION_IDLE_TIMEOUT_MS = 2 * 60 * 1000L
         private const val ACCESSIBILITY_HIDE_BALL_DELAY_MS = 65L
 

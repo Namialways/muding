@@ -137,12 +137,10 @@ class ScreenshotManager(private val context: Context) {
 
         val projection = mediaProjection ?: throw IllegalStateException("MediaProjection not initialized")
 
-        val metrics = DisplayMetrics()
-        @Suppress("DEPRECATION")
-        windowManager.defaultDisplay.getRealMetrics(metrics)
-        captureWidth = metrics.widthPixels
-        captureHeight = metrics.heightPixels
-        captureDensity = metrics.densityDpi
+        val bounds = windowManager.currentWindowMetrics.bounds
+        captureWidth = bounds.width()
+        captureHeight = bounds.height()
+        captureDensity = context.resources.configuration.densityDpi
 
         ensureCaptureThread()
         imageReader = ImageReader.newInstance(captureWidth, captureHeight, PixelFormat.RGBA_8888, 3)

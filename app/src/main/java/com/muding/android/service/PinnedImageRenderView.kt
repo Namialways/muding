@@ -50,14 +50,7 @@ class PinnedImageRenderView(context: Context) : View(context) {
     var shadowEnabled: Boolean = false
         set(value) {
             field = value
-            // Android 9+ 硬件加速已原生支持 BlurMaskFilter，避免强制 LAYER_TYPE_SOFTWARE
-            // 在贴图放大时超过系统软件绘制缓存上限导致整张图消失变成隐形遮罩。
-            val targetLayerType = if (value && Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
-                LAYER_TYPE_SOFTWARE
-            } else {
-                LAYER_TYPE_NONE
-            }
-            setLayerType(targetLayerType, null)
+            setLayerType(LAYER_TYPE_NONE, null)
             updateDrawMatrix()
             invalidate()
         }

@@ -14,6 +14,7 @@
     <string name="floating_ball_notification_message">点击悬浮球快速截图或长按打开菜单。</string>
     <string name="accessibility_service_label">幕钉免授权截屏</string>
     <string name="accessibility_service_description">仅用于本地快速截屏，开启后点击悬浮球无需每次弹出录屏授权。幕钉不会读取屏幕文字、密码或任何操作事件。</string>
+    <string name="tile_quick_capture_label">幕钉截图</string>
     <string name="action_screenshot">截图</string>
     <string name="action_settings">设置</string>
     <string name="action_exit">退出</string>

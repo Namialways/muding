@@ -22,11 +22,7 @@ class PermissionHandler(private val context: Context) {
      * 检查是否有悬浮窗权限
      */
     fun hasOverlayPermission(): Boolean {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            Settings.canDrawOverlays(context)
-        } else {
-            true
-        }
+        return Settings.canDrawOverlays(context)
     }
 
     /**
@@ -46,9 +42,7 @@ class PermissionHandler(private val context: Context) {
     /**
      * 当前系统是否支持 Android 11+ 无障碍截屏 API
      */
-    fun supportsAccessibilityScreenshot(): Boolean {
-        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
-    }
+    fun supportsAccessibilityScreenshot(): Boolean = true
 
     /**
      * 检查无障碍免授权截屏服务是否已启用
@@ -81,28 +75,19 @@ class PermissionHandler(private val context: Context) {
      * 请求悬浮窗权限
      */
     fun requestOverlayPermission(activity: Activity) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            val intent = Intent(
-                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                Uri.parse("package:${context.packageName}")
-            )
-            activity.startActivityForResult(intent, REQUEST_CODE_OVERLAY_PERMISSION)
-        }
+        val intent = Intent(
+            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+            Uri.parse("package:${context.packageName}")
+        )
+        activity.startActivityForResult(intent, REQUEST_CODE_OVERLAY_PERMISSION)
     }
 
     /**
      * 打开应用通知设置页（用于用户拒绝通知权限后的兜底跳转）
      */
     fun openNotificationSettings(activity: Activity) {
-        val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
-                putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-            }
-        } else {
-            Intent(
-                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                Uri.parse("package:${context.packageName}")
-            )
+        val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+            putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
         }
         activity.startActivity(intent)
     }

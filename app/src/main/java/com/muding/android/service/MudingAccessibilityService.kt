@@ -3,10 +3,8 @@ package com.muding.android.service
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
 import android.graphics.Bitmap
-import android.os.Build
 import android.view.Display
 import android.view.accessibility.AccessibilityEvent
-import androidx.annotation.RequiresApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -50,7 +48,6 @@ class MudingAccessibilityService : AccessibilityService() {
         super.onDestroy()
     }
 
-    @RequiresApi(Build.VERSION_CODES.R)
     private suspend fun takeScreenshotBitmap(): AccessibilityCaptureResult {
         return suspendCancellableCoroutine { continuation ->
             try {
@@ -150,9 +147,6 @@ class MudingAccessibilityService : AccessibilityService() {
         }
 
         suspend fun captureScreen(): AccessibilityCaptureResult {
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
-                return AccessibilityCaptureResult.Unavailable
-            }
             val service = instanceRef?.get() ?: return AccessibilityCaptureResult.Unavailable
             return service.takeScreenshotBitmap()
         }

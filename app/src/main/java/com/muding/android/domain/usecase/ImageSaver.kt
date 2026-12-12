@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
-import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import androidx.core.content.FileProvider
@@ -14,7 +13,8 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 import java.text.SimpleDateFormat
-import java.util.*
+import java.util.Date
+import java.util.Locale
 
 /**
  * 图片保存工具类
@@ -22,48 +22,24 @@ import java.util.*
 class ImageSaver(private val context: Context) {
 
     /**
-     * 保存图片到相册
+     * 保存图片到相册（Android 11+ 统一使用 MediaStore）
      */
     suspend fun saveToGallery(bitmap: Bitmap): Uri? = withContext(Dispatchers.IO) {
         val filename = "幕钉_${SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())}.png"
+        val contentValues = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, filename)
+            put(MediaStore.MediaColumns.MIME_TYPE, "image/png")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/幕钉")
+        }
 
-        return@withContext if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            // Android 10+ 使用 MediaStore
-            val contentValues = ContentValues().apply {
-                put(MediaStore.MediaColumns.DISPLAY_NAME, filename)
-                put(MediaStore.MediaColumns.MIME_TYPE, "image/png")
-                put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/幕钉")
-            }
+        val resolver = context.contentResolver
+        val imageUri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, contentValues)
 
-            val resolver = context.contentResolver
-            val imageUri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, contentValues)
-
-            imageUri?.let { uri ->
-                resolver.openOutputStream(uri)?.use { outputStream ->
-                    bitmap.compress(Bitmap.CompressFormat.PNG, 100, outputStream)
-                }
-                uri
-            }
-        } else {
-            // Android 9 及以下使用传统方式
-            @Suppress("DEPRECATION")
-            val imagesDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES)
-            val mudingDir = File(imagesDir, "幕钉")
-            if (!mudingDir.exists()) {
-                mudingDir.mkdirs()
-            }
-
-            val imageFile = File(mudingDir, filename)
-            FileOutputStream(imageFile).use { outputStream ->
+        imageUri?.let { uri ->
+            resolver.openOutputStream(uri)?.use { outputStream ->
                 bitmap.compress(Bitmap.CompressFormat.PNG, 100, outputStream)
             }
-
-            // 通知系统扫描新文件
-            val intent = Intent(Intent.ACTION_MEDIA_SCANNER_SCAN_FILE)
-            intent.data = Uri.fromFile(imageFile)
-            context.sendBroadcast(intent)
-
-            Uri.fromFile(imageFile)
+            uri
         }
     }
 
