@@ -50,6 +50,7 @@ import com.muding.android.presentation.ocr.OcrResultActivity
 import com.muding.android.presentation.source.FloatingBallImagePickerActivity
 import com.muding.android.presentation.theme.MudingTheme
 import com.muding.android.service.FloatingBallService
+import com.muding.android.service.MudingAccessibilityService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -84,6 +85,7 @@ class MainActivity : ComponentActivity() {
 
     private var hasOverlayPermission by mutableStateOf(false)
     private var hasNotificationPermission by mutableStateOf(true)
+    private var hasAccessibilityScreenshotPermission by mutableStateOf(false)
     private var hasRequestedNotificationPermission = false
     private var recordsRefreshTick by mutableIntStateOf(0)
     private var recognizingHistoryText by mutableStateOf(false)
@@ -148,11 +150,14 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val floatingBallRunning by FloatingBallService.isRunningFlow.collectAsState()
+            val accessibilityServiceRunning by MudingAccessibilityService.isRunningFlow.collectAsState()
             MudingTheme {
                 MainScreen(
                     hasOverlayPermission = hasOverlayPermission,
                     hasNotificationPermission = hasNotificationPermission,
                     floatingBallRunning = floatingBallRunning,
+                    accessibilityScreenshotSupported = permissionHandler.supportsAccessibilityScreenshot(),
+                    accessibilityScreenshotEnabled = accessibilityServiceRunning || hasAccessibilityScreenshotPermission,
                     recordsRefreshTick = recordsRefreshTick,
                     initialAction = settingsRepository.getCaptureResultAction(),
                     initialFloatingBallClickAction = settingsRepository.getFloatingBallClickAction(),
@@ -349,6 +354,12 @@ class MainActivity : ComponentActivity() {
                     },
                     onSetFloatingBallEnabled = { enabled ->
                         setFloatingBallEnabled(enabled)
+                    },
+                    onOpenAccessibilitySettings = {
+                        openAccessibilitySettings()
+                    },
+                    onOpenAppDetailsSettings = {
+                        openAppDetailsSettings()
                     }
                 )
             }
@@ -368,6 +379,23 @@ class MainActivity : ComponentActivity() {
     private fun syncPermissionStates() {
         hasOverlayPermission = permissionHandler.hasOverlayPermission()
         hasNotificationPermission = permissionHandler.hasNotificationPermission()
+        hasAccessibilityScreenshotPermission = permissionHandler.isAccessibilityScreenshotEnabled()
+    }
+
+    private fun openAccessibilitySettings() {
+        try {
+            permissionHandler.openAccessibilitySettings(this)
+        } catch (_: Exception) {
+            Toast.makeText(this, "无法打开无障碍设置页", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun openAppDetailsSettings() {
+        try {
+            permissionHandler.openAppDetailsSettings(this)
+        } catch (_: Exception) {
+            Toast.makeText(this, "无法打开应用详情页", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun requestNotificationPermission() {

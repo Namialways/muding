@@ -383,6 +383,70 @@ class FloatingBallService : Service(), LifecycleOwner, SavedStateRegistryOwner {
 
     private fun handleScreenshot() {
         setFloatingMenuExpanded(false)
+        val engine = CaptureEngineSelector.resolve(
+            sdkInt = Build.VERSION.SDK_INT,
+            accessibilityServiceRunning = MudingAccessibilityService.isRunning
+        )
+        if (engine == CaptureEngine.ACCESSIBILITY) {
+            handleAccessibilityScreenshot()
+            return
+        }
+        handleMediaProjectionScreenshot()
+    }
+
+    private fun handleAccessibilityScreenshot() {
+        val decision = captureLaunchController.requestCapture(hasActiveProjection = true)
+        if (decision is FloatingBallCaptureLaunchController.Decision.Ignore) {
+            DiagnosticEventLogger.record(
+                DIAG_TAG,
+                "handleAccessibilityScreenshot IGNORED (pendingLaunch=true, mode=$pendingCaptureMode)"
+            )
+            return
+        }
+        DiagnosticEventLogger.record(
+            DIAG_TAG,
+            "starting accessibility capture (mode=$pendingCaptureMode)"
+        )
+        floatingView?.visibility = View.GONE
+        lifecycleScope.launch {
+            kotlinx.coroutines.delay(ACCESSIBILITY_HIDE_BALL_DELAY_MS)
+            when (val result = MudingAccessibilityService.captureScreen()) {
+                is AccessibilityCaptureResult.Success -> {
+                    DiagnosticEventLogger.record(
+                        DIAG_TAG,
+                        "accessibility capture succeeded (${result.bitmap.width}x${result.bitmap.height})"
+                    )
+                    showCropOverlay(result.bitmap)
+                    captureLaunchController.onCaptureUiShown()
+                }
+
+                AccessibilityCaptureResult.RateLimited -> {
+                    DiagnosticEventLogger.record(DIAG_TAG, "accessibility capture rate-limited")
+                    pendingCaptureMode = CaptureEntryMode.PIN
+                    captureLaunchController.onCaptureFailed()
+                    restoreFloatingBall()
+                    Toast.makeText(
+                        this@FloatingBallService,
+                        "截图太频繁，请稍等 1 秒",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+
+                AccessibilityCaptureResult.Unavailable,
+                is AccessibilityCaptureResult.Failed -> {
+                    val reason = (result as? AccessibilityCaptureResult.Failed)?.message ?: "service unavailable"
+                    DiagnosticEventLogger.record(
+                        DIAG_TAG,
+                        "accessibility capture fallback to MediaProjection: $reason"
+                    )
+                    captureLaunchController.onCaptureFailed()
+                    handleMediaProjectionScreenshot()
+                }
+            }
+        }
+    }
+
+    private fun handleMediaProjectionScreenshot() {
         val hasProjection = screenshotManager.hasActiveProjection()
         val wasPending = captureLaunchController.hasPendingLaunch()
         when (val decision = captureLaunchController.requestCapture(hasProjection)) {
@@ -1372,6 +1436,7 @@ class FloatingBallService : Service(), LifecycleOwner, SavedStateRegistryOwner {
                 "ballVisibility=${service.floatingView?.visibility}, " +
                 "menuExpanded=${service.floatingMenuExpanded.value}, " +
                 "hasProjection=${service.screenshotManager.hasActiveProjection()}, " +
+                "accessibilityCaptureReady=${MudingAccessibilityService.isRunning}, " +
                 "fgActive=${service.projectionForegroundActive}, " +
                 "pendingLaunch=${service.captureLaunchController.hasPendingLaunch()}"
         }
@@ -1409,6 +1474,7 @@ class FloatingBallService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         const val EXTRA_RESULT_DATA = "extra_result_data"
         const val EXTRA_CAPTURE_AFTER_PERMISSION = "extra_capture_after_permission"
         private const val PROJECTION_IDLE_TIMEOUT_MS = 2 * 60 * 1000L
+        private const val ACCESSIBILITY_HIDE_BALL_DELAY_MS = 65L
 
         fun createRestoreVisibilityIntent(context: Context): Intent {
             return Intent(context, FloatingBallService::class.java).apply {

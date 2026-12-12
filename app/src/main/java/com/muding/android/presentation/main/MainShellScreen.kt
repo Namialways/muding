@@ -72,6 +72,8 @@ fun MainScreen(
     hasOverlayPermission: Boolean,
     hasNotificationPermission: Boolean,
     floatingBallRunning: Boolean,
+    accessibilityScreenshotSupported: Boolean = false,
+    accessibilityScreenshotEnabled: Boolean = false,
     recordsRefreshTick: Int,
     initialAction: CaptureResultAction,
     initialFloatingBallClickAction: FloatingBallClickAction,
@@ -128,7 +130,9 @@ fun MainScreen(
     onExportDiagnostics: (MainScreenSnapshot, PermissionSupportUiState, UpdateCheckUiState) -> Unit,
     onRequestPermission: () -> Unit,
     onRequestNotificationPermission: () -> Unit,
-    onSetFloatingBallEnabled: (Boolean) -> Unit
+    onSetFloatingBallEnabled: (Boolean) -> Unit,
+    onOpenAccessibilitySettings: () -> Unit = {},
+    onOpenAppDetailsSettings: () -> Unit = {}
 ) {
     var currentDestination by remember { mutableStateOf(MainDestination.RECORDS) }
     var currentSettingsSection by remember { mutableStateOf<SettingsSection?>(null) }
@@ -527,6 +531,8 @@ fun MainScreen(
                 modifier = Modifier.padding(paddingValues),
                 selectedSection = currentSettingsSection,
                 permissionGranted = permissionGranted,
+                accessibilityScreenshotSupported = accessibilityScreenshotSupported,
+                accessibilityScreenshotEnabled = accessibilityScreenshotEnabled,
                 selectedAction = selectedAction,
                 selectedFloatingBallClickAction = selectedFloatingBallClickAction,
                 selectedScaleMode = selectedScaleMode,
@@ -555,6 +561,8 @@ fun MainScreen(
                     selectedFloatingBallClickAction = it
                     onFloatingBallClickActionChanged(it)
                 },
+                onOpenAccessibilitySettings = onOpenAccessibilitySettings,
+                onOpenAppDetailsSettings = onOpenAppDetailsSettings,
                 onScaleModeChanged = {
                     selectedScaleMode = it
                     onScaleModeChanged(it)
@@ -635,6 +643,8 @@ fun MainScreen(
                 permissionGranted = permissionGranted,
                 notificationPermissionGranted = hasNotificationPermission,
                 floatingBallRunning = floatingBallRunning,
+                accessibilityScreenshotSupported = accessibilityScreenshotSupported,
+                accessibilityScreenshotEnabled = accessibilityScreenshotEnabled,
                 showFirstRunGuide = onboardingGuideState.shouldShowHomeGuide(
                     isOnHomeDestination = currentDestination == MainDestination.RECORDS
                 ),
@@ -644,6 +654,8 @@ fun MainScreen(
                 onRequestPermission = onRequestPermission,
                 onRequestNotificationPermission = onRequestNotificationPermission,
                 onSetFloatingBallEnabled = onSetFloatingBallEnabled,
+                onOpenAccessibilitySettings = onOpenAccessibilitySettings,
+                onOpenAppDetailsSettings = onOpenAppDetailsSettings,
                 onDismissFirstRunGuide = {
                     onboardingGuideState = onboardingGuideState.markHomeGuideSeen()
                     onHomeOnboardingGuideSeen()

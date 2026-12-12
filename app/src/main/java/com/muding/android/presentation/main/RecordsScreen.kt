@@ -76,6 +76,8 @@ fun RecordsScreen(
     permissionGranted: Boolean,
     notificationPermissionGranted: Boolean,
     floatingBallRunning: Boolean,
+    accessibilityScreenshotSupported: Boolean = false,
+    accessibilityScreenshotEnabled: Boolean = false,
     showFirstRunGuide: Boolean,
     searchQuery: String,
     snapshot: MainScreenSnapshot,
@@ -83,6 +85,8 @@ fun RecordsScreen(
     onRequestPermission: () -> Unit,
     onRequestNotificationPermission: () -> Unit,
     onSetFloatingBallEnabled: (Boolean) -> Unit,
+    onOpenAccessibilitySettings: () -> Unit = {},
+    onOpenAppDetailsSettings: () -> Unit = {},
     onDismissFirstRunGuide: () -> Unit,
     onDeleteHistory: (PinHistoryRecord) -> Unit,
     onRestoreHistory: (PinHistoryRecord) -> Unit,
@@ -159,9 +163,13 @@ fun RecordsScreen(
                         permissionGranted = permissionGranted,
                         notificationPermissionGranted = notificationPermissionGranted,
                         floatingBallRunning = floatingBallRunning,
+                        accessibilityScreenshotSupported = accessibilityScreenshotSupported,
+                        accessibilityScreenshotEnabled = accessibilityScreenshotEnabled,
                         onRequestPermission = onRequestPermission,
                         onRequestNotificationPermission = onRequestNotificationPermission,
-                        onSetFloatingBallEnabled = onSetFloatingBallEnabled
+                        onSetFloatingBallEnabled = onSetFloatingBallEnabled,
+                        onOpenAccessibilitySettings = onOpenAccessibilitySettings,
+                        onOpenAppDetailsSettings = onOpenAppDetailsSettings
                     )
                 }
 

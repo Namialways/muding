@@ -80,6 +80,8 @@ import kotlin.math.roundToInt
 @Composable
 internal fun CaptureAndFloatingSettingsSection(
     modifier: Modifier = Modifier,
+    accessibilityScreenshotSupported: Boolean = false,
+    accessibilityScreenshotEnabled: Boolean = false,
     selectedAction: CaptureResultAction,
     selectedFloatingBallClickAction: FloatingBallClickAction,
     floatingBallSizeDp: Int,
@@ -89,6 +91,8 @@ internal fun CaptureAndFloatingSettingsSection(
     floatingBallCustomImageUri: String?,
     onActionChanged: (CaptureResultAction) -> Unit,
     onFloatingBallClickActionChanged: (FloatingBallClickAction) -> Unit,
+    onOpenAccessibilitySettings: () -> Unit = {},
+    onOpenAppDetailsSettings: () -> Unit = {},
     onFloatingBallSizeChanged: (Int) -> Unit,
     onFloatingBallOpacityChanged: (Float) -> Unit,
     onFloatingBallThemeChanged: (FloatingBallTheme) -> Unit,
@@ -99,6 +103,7 @@ internal fun CaptureAndFloatingSettingsSection(
     val tokens = rememberMainUiTokens()
     var captureActionSheetVisible by remember { mutableStateOf(false) }
     var floatingBallClickActionSheetVisible by remember { mutableStateOf(false) }
+    var accessibilityGuideVisible by remember { mutableStateOf(false) }
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
@@ -115,6 +120,18 @@ internal fun CaptureAndFloatingSettingsSection(
                 border = BorderStroke(1.dp, tokens.palette.outline)
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
+                    if (accessibilityScreenshotSupported) {
+                        SettingsInlineActionRow(
+                            title = "免授权极速截屏",
+                            subtitle = "通过无障碍截屏，告别每次录屏授权",
+                            value = if (accessibilityScreenshotEnabled) "已开启" else "未开启",
+                            onClick = { accessibilityGuideVisible = true }
+                        )
+                        Divider(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            color = tokens.palette.outline.copy(alpha = 0.55f)
+                        )
+                    }
                     SettingsInlineActionRow(
                         title = "截图后动作",
                         value = captureActionLabel(selectedAction),
@@ -315,6 +332,21 @@ internal fun CaptureAndFloatingSettingsSection(
             onSelect = { action ->
                 onFloatingBallClickActionChanged(action)
                 floatingBallClickActionSheetVisible = false
+            }
+        )
+    }
+
+    if (accessibilityGuideVisible) {
+        AccessibilityScreenshotGuideDialog(
+            enabled = accessibilityScreenshotEnabled,
+            onDismiss = { accessibilityGuideVisible = false },
+            onOpenAccessibilitySettings = {
+                accessibilityGuideVisible = false
+                onOpenAccessibilitySettings()
+            },
+            onOpenAppDetailsSettings = {
+                accessibilityGuideVisible = false
+                onOpenAppDetailsSettings()
             }
         )
     }
