@@ -23,6 +23,7 @@ class AnnotationViewModel(
     val currentTool = mutableStateOf<DrawingTool?>(null)
     val currentColor = mutableStateOf(Color(0xFFFF453A))
     val strokeWidth = mutableStateOf(6f)
+    val mosaicSize = mutableStateOf(MosaicShaderHelper.DEFAULT_MOSAIC_STROKE_WIDTH)
     val eraserSize = mutableStateOf(28f)
     val eraserMode = mutableStateOf(EraserMode.OBJECT)
     val textSize = mutableStateOf(28f)
@@ -172,6 +173,10 @@ class AnnotationViewModel(
         applyCurrentStyleToSelectedPath()
     }
 
+    fun selectMosaicSize(size: Float) {
+        mosaicSize.value = size.coerceIn(16f, 64f)
+    }
+
     fun selectTextSize(size: Float) {
         textSize.value = size.coerceIn(14f, 72f)
         applyCurrentStyleToSelectedPath()
@@ -239,6 +244,10 @@ class AnnotationViewModel(
                 textSize.value = path.fontSize.coerceIn(14f, 72f)
                 textOutlineEnabled.value = path.outlineEnabled
             }
+
+            is DrawingPath.MosaicPath -> {
+                mosaicSize.value = path.strokeWidth.coerceIn(16f, 64f)
+            }
         }
     }
 
@@ -273,6 +282,10 @@ class AnnotationViewModel(
                 fontSize = textSize.value,
                 outlineEnabled = textOutlineEnabled.value
             )
+
+            is DrawingPath.MosaicPath -> path.copy(
+                strokeWidth = mosaicSize.value
+            )
         }
     }
 
@@ -283,6 +296,7 @@ class AnnotationViewModel(
             is DrawingPath.RectanglePath -> DrawingTool.RECTANGLE
             is DrawingPath.CirclePath -> DrawingTool.CIRCLE
             is DrawingPath.TextPath -> DrawingTool.TEXT
+            is DrawingPath.MosaicPath -> DrawingTool.MOSAIC
         }
     }
 

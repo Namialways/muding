@@ -62,7 +62,7 @@ class EditorPathHitTester(
     ): Int? {
         for (index in paths.indices.reversed()) {
             val path = paths[index]
-            if (path is DrawingPath.PenPath) continue
+            if (path is DrawingPath.PenPath || path is DrawingPath.MosaicPath) continue
             if (isInteractivePathHit(path, offset, radius)) {
                 return index
             }

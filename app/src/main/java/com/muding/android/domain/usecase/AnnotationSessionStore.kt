@@ -161,6 +161,19 @@ object AnnotationSessionStore {
                 })
             }
 
+            is DrawingPath.MosaicPath -> JSONObject().apply {
+                put("type", "mosaic")
+                put("strokeWidth", path.strokeWidth)
+                put("points", JSONArray().apply {
+                    path.points.forEach { point ->
+                        put(JSONObject().apply {
+                            put("x", point.x)
+                            put("y", point.y)
+                        })
+                    }
+                })
+            }
+
             is DrawingPath.ArrowPath -> JSONObject().apply {
                 put("type", "arrow")
                 put("color", path.color.toArgb())
@@ -212,6 +225,19 @@ object AnnotationSessionStore {
                 DrawingPath.PenPath(
                     path = composePathFromPoints(points),
                     color = Color(json.getInt("color")),
+                    strokeWidth = json.getDouble("strokeWidth").toFloat(),
+                    points = points
+                )
+            }
+
+            "mosaic" -> {
+                val points = mutableListOf<Offset>()
+                val pointsJson = json.getJSONArray("points")
+                for (i in 0 until pointsJson.length()) {
+                    points += deserializeOffset(pointsJson.getJSONObject(i))
+                }
+                DrawingPath.MosaicPath(
+                    path = composePathFromPoints(points),
                     strokeWidth = json.getDouble("strokeWidth").toFloat(),
                     points = points
                 )
@@ -283,6 +309,7 @@ private fun composePathFromPoints(points: List<Offset>): Path {
 private fun DrawingPath.deepCopy(): DrawingPath {
     return when (this) {
         is DrawingPath.PenPath -> copy(path = composePathFromPoints(points), points = points.toList())
+        is DrawingPath.MosaicPath -> copy(path = composePathFromPoints(points), points = points.toList())
         is DrawingPath.ArrowPath -> copy()
         is DrawingPath.RectanglePath -> copy()
         is DrawingPath.CirclePath -> copy()

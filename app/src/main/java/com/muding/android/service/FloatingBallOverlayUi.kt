@@ -23,7 +23,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.filled.ViewList
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -194,7 +193,6 @@ internal fun FloatingMenu(
     modifier: Modifier = Modifier,
     activePinCount: Int = 0,
     onScreenshot: () -> Unit,
-    onScreenshotOcr: () -> Unit,
     onManagePins: () -> Unit,
     onGallery: () -> Unit,
     onClipboardText: () -> Unit,
@@ -212,11 +210,6 @@ internal fun FloatingMenu(
                 icon = Icons.Default.Camera,
                 text = "截图",
                 onClick = onScreenshot
-            )
-            MenuButton(
-                icon = Icons.Default.TextFields,
-                text = "识字 / 翻译",
-                onClick = onScreenshotOcr
             )
             Divider(modifier = Modifier.padding(vertical = 4.dp))
             MenuButton(

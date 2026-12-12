@@ -44,6 +44,7 @@ data class ActiveResizeState(
 fun selectionAccentColor(path: DrawingPath): Color {
     return when (path) {
         is DrawingPath.PenPath -> path.color
+        is DrawingPath.MosaicPath -> Color(0xFF475569)
         is DrawingPath.ArrowPath -> path.color
         is DrawingPath.RectanglePath -> path.color
         is DrawingPath.CirclePath -> path.color
@@ -62,6 +63,19 @@ fun boundsForPath(path: DrawingPath): Rect? {
                     path.points.minOf { it.y } - path.strokeWidth * 1.5f,
                     path.points.maxOf { it.x } + path.strokeWidth * 1.5f,
                     path.points.maxOf { it.y } + path.strokeWidth * 1.5f
+                )
+            }
+        }
+
+        is DrawingPath.MosaicPath -> {
+            if (path.points.isEmpty()) {
+                null
+            } else {
+                Rect(
+                    path.points.minOf { it.x } - path.strokeWidth * 0.75f,
+                    path.points.minOf { it.y } - path.strokeWidth * 0.75f,
+                    path.points.maxOf { it.x } + path.strokeWidth * 0.75f,
+                    path.points.maxOf { it.y } + path.strokeWidth * 0.75f
                 )
             }
         }
@@ -104,6 +118,7 @@ fun normalizeRotation(rotationDegrees: Float): Float {
 fun isPathHit(path: DrawingPath, touch: Offset, radius: Float): Boolean {
     return when (path) {
         is DrawingPath.PenPath -> distanceToPolyline(touch, path.points) <= max(radius * 1.35f, path.strokeWidth * 2.8f)
+        is DrawingPath.MosaicPath -> distanceToPolyline(touch, path.points) <= max(radius * 1.35f, path.strokeWidth * 0.75f)
         is DrawingPath.ArrowPath -> distanceToSegment(touch, path.start, path.end) <= max(radius * 1.25f, path.strokeWidth * 2.6f)
         is DrawingPath.RectanglePath -> isRectangleHit(path, touch, radius)
         is DrawingPath.CirclePath -> {
@@ -182,6 +197,11 @@ fun resizeHandleHit(path: DrawingPath, touch: Offset): PathResizeHandle? {
 fun movePath(path: DrawingPath, delta: Offset): DrawingPath {
     return when (path) {
         is DrawingPath.PenPath -> {
+            val movedPoints = path.points.map { it + delta }
+            path.copy(path = buildComposePath(movedPoints), points = movedPoints)
+        }
+
+        is DrawingPath.MosaicPath -> {
             val movedPoints = path.points.map { it + delta }
             path.copy(path = buildComposePath(movedPoints), points = movedPoints)
         }
@@ -421,6 +441,7 @@ fun distanceToPolyline(point: Offset, points: List<Offset>): Float {
 fun toolFor(path: DrawingPath): DrawingTool {
     return when (path) {
         is DrawingPath.PenPath -> DrawingTool.PEN
+        is DrawingPath.MosaicPath -> DrawingTool.MOSAIC
         is DrawingPath.ArrowPath -> DrawingTool.ARROW
         is DrawingPath.RectanglePath -> DrawingTool.RECTANGLE
         is DrawingPath.CirclePath -> DrawingTool.CIRCLE

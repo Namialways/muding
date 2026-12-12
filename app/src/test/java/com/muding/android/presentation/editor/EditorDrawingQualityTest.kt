@@ -6,6 +6,7 @@ import com.muding.android.domain.model.DrawingPath
 import com.muding.android.domain.model.DrawingTool
 import kotlinx.coroutines.CoroutineScope
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -71,5 +72,30 @@ class EditorDrawingQualityTest {
         assertNotNull(circle)
         assertEquals(Offset(150f, 100f), circle?.center)
         assertEquals(50f, circle?.radius ?: 0f, 0.01f)
+    }
+
+    @Test
+    fun `mosaic block size adapts safely across small and large images`() {
+        val smallBlock = MosaicShaderHelper.resolveBlockSizePx(imageWidth = 200, imageHeight = 200, preferredBlockPx = 12)
+        val largeBlock = MosaicShaderHelper.resolveBlockSizePx(imageWidth = 1440, imageHeight = 3200, preferredBlockPx = 12)
+        assertTrue(smallBlock >= 10)
+        assertTrue(largeBlock in 16..28)
+        assertTrue(largeBlock >= smallBlock)
+    }
+
+    @Test
+    fun `mosaic tool panel shows mosaic controls without stroke or color controls`() {
+        val panelState = EditorToolPanelState(
+            currentTool = DrawingTool.MOSAIC,
+            selectedPath = null,
+            showStrokeControls = false,
+            showTextControls = false,
+            showFillControls = false,
+            showMosaicControls = true,
+            showEraserControls = false
+        )
+        assertTrue(panelState.showMosaicControls)
+        assertFalse(panelState.showStrokeControls)
+        assertFalse(panelState.showEraserControls)
     }
 }

@@ -108,8 +108,11 @@ fun MainScreen(
     onClearWorkRecords: () -> Unit,
     onResetApplication: () -> Unit,
     onDeleteHistory: (PinHistoryRecord) -> Unit,
+    onDeleteHistories: (List<PinHistoryRecord>) -> Unit = { records -> records.forEach(onDeleteHistory) },
     onRestoreHistory: (PinHistoryRecord) -> Unit,
     onEditHistory: (PinHistoryRecord) -> Unit,
+    recognizingHistoryText: Boolean = false,
+    onRecognizeHistoryText: (PinHistoryRecord) -> Unit = {},
     onSaveHistoryToGallery: (PinHistoryRecord) -> Unit,
     onShareHistory: (PinHistoryRecord) -> Unit,
     onRefreshRecords: (includeStorageScan: Boolean) -> MainScreenSnapshot,
@@ -132,6 +135,10 @@ fun MainScreen(
     var selectedRecordId by rememberSaveable { mutableStateOf<String?>(null) }
     var searchExpanded by rememberSaveable { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
+    var selectionMode by remember { mutableStateOf(false) }
+    var selectedRecordIds by remember { mutableStateOf(emptySet<String>()) }
+    var visibleFilteredRecordIds by remember { mutableStateOf(emptyList<String>()) }
+    var showBatchDeleteConfirm by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var permissionGranted by remember { mutableStateOf(hasOverlayPermission) }
     var selectedAction by remember { mutableStateOf(initialAction) }
@@ -192,6 +199,8 @@ fun MainScreen(
         } else {
             searchExpanded = false
             searchQuery = ""
+            selectionMode = false
+            selectedRecordIds = emptySet()
         }
         if (selection.refreshRecords && !isPreview) {
             refreshRecordsAsync()
@@ -318,9 +327,27 @@ fun MainScreen(
 
     val isShowingDetail = currentDestination == MainDestination.RECORDS && selectedRecord != null
     val isInSettings = currentDestination == MainDestination.SETTINGS
+    val isInSelectionMode = !isInSettings && !isShowingDetail && selectionMode
 
-    BackHandler(enabled = isShowingDetail || isInSettings || searchExpanded) {
+    LaunchedEffect(snapshot.pinHistoryRecords) {
+        if (selectionMode) {
+            val validIds = snapshot.pinHistoryRecords.mapTo(HashSet()) { it.id }
+            val retained = selectedRecordIds.filterTo(LinkedHashSet()) { it in validIds }
+            if (retained.size != selectedRecordIds.size) {
+                selectedRecordIds = retained
+            }
+            if (validIds.isEmpty()) {
+                selectionMode = false
+            }
+        }
+    }
+
+    BackHandler(enabled = isShowingDetail || isInSettings || isInSelectionMode || searchExpanded) {
         when {
+            isInSelectionMode -> {
+                selectionMode = false
+                selectedRecordIds = emptySet()
+            }
             isShowingDetail -> selectedRecordId = null
             isInSettings && currentSettingsSection != null -> currentSettingsSection = null
             isInSettings -> selectDestination(MainDestination.RECORDS)
@@ -341,7 +368,49 @@ fun MainScreen(
     Scaffold(
         containerColor = tokens.palette.pageBackground,
         topBar = {
-            if (!isInSettings && !isShowingDetail && searchExpanded) {
+            if (isInSelectionMode) {
+                val allVisibleSelected = visibleFilteredRecordIds.isNotEmpty() &&
+                    visibleFilteredRecordIds.all { it in selectedRecordIds }
+                TopAppBar(
+                    title = {
+                        Text(
+                            text = "已选 ${selectedRecordIds.size} 项",
+                            color = tokens.palette.title
+                        )
+                    },
+                    navigationIcon = {
+                        IconButton(
+                            onClick = {
+                                selectionMode = false
+                                selectedRecordIds = emptySet()
+                            }
+                        ) {
+                            Icon(Icons.Default.Close, contentDescription = "退出多选")
+                        }
+                    },
+                    actions = {
+                        if (visibleFilteredRecordIds.isNotEmpty()) {
+                            TextButton(
+                                onClick = {
+                                    selectedRecordIds = if (allVisibleSelected) {
+                                        selectedRecordIds - visibleFilteredRecordIds.toSet()
+                                    } else {
+                                        selectedRecordIds + visibleFilteredRecordIds
+                                    }
+                                }
+                            ) {
+                                Text(if (allVisibleSelected) "取消全选" else "全选")
+                            }
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = tokens.palette.pageBackground,
+                        titleContentColor = tokens.palette.title,
+                        navigationIconContentColor = tokens.palette.title,
+                        actionIconContentColor = tokens.palette.title
+                    )
+                )
+            } else if (!isInSettings && !isShowingDetail && searchExpanded) {
                 TopAppBar(
                     title = {
                         Row(
@@ -439,8 +508,10 @@ fun MainScreen(
             isShowingDetail && selectedRecord != null -> RecordDetailScreen(
                 modifier = Modifier.padding(paddingValues),
                 record = selectedRecord,
+                recognizingText = recognizingHistoryText,
                 onRestore = { onRestoreHistory(selectedRecord) },
                 onEdit = { onEditHistory(selectedRecord) },
+                onRecognizeText = { onRecognizeHistoryText(selectedRecord) },
                 onSaveToGallery = { onSaveHistoryToGallery(selectedRecord) },
                 onShare = { onShareHistory(selectedRecord) },
                 onDelete = {
@@ -579,9 +650,57 @@ fun MainScreen(
                 onEditHistory = onEditHistory,
                 onSaveHistoryToGallery = onSaveHistoryToGallery,
                 onShareHistory = onShareHistory,
-                onOpenDetail = { record -> selectedRecordId = record.id }
+                onOpenDetail = { record -> selectedRecordId = record.id },
+                selectionMode = isInSelectionMode,
+                selectedRecordIds = selectedRecordIds,
+                onEnterSelectionMode = { record ->
+                    searchExpanded = false
+                    selectionMode = true
+                    selectedRecordIds = setOf(record.id)
+                },
+                onToggleSelectRecord = { record ->
+                    selectedRecordIds = toggleRecordSelection(selectedRecordIds, record.id)
+                },
+                onVisibleRecordIdsChanged = { ids ->
+                    visibleFilteredRecordIds = ids
+                },
+                onRequestBatchDelete = {
+                    if (selectedRecordIds.isNotEmpty()) {
+                        showBatchDeleteConfirm = true
+                    }
+                }
             )
         }
+    }
+
+    if (showBatchDeleteConfirm) {
+        val targetRecords = snapshot.pinHistoryRecords.filter { it.id in selectedRecordIds }
+        AlertDialog(
+            onDismissRequest = { showBatchDeleteConfirm = false },
+            title = { Text("批量删除记录") },
+            text = {
+                Text("确定删除选中的 ${targetRecords.size} 条贴图记录吗？删除后无法恢复。")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showBatchDeleteConfirm = false
+                        selectionMode = false
+                        selectedRecordIds = emptySet()
+                        if (targetRecords.isNotEmpty()) {
+                            runRecordsMutation { onDeleteHistories(targetRecords) }
+                        }
+                    }
+                ) {
+                    Text("删除")
+                }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { showBatchDeleteConfirm = false }) {
+                    Text("取消")
+                }
+            }
+        )
     }
 
     startupUpdatePrompt?.let { available ->

@@ -260,6 +260,7 @@ fun Modifier.bindCanvasDragGestures(
     latestSelectedPathIndex: State<Int?>,
     currentColor: Color,
     strokeWidth: Float,
+    mosaicSize: Float,
     shapeFilled: Boolean,
     toCanvasOffset: (Offset) -> Offset,
     toCanvasDelta: (Offset) -> Offset,
@@ -274,7 +275,7 @@ fun Modifier.bindCanvasDragGestures(
     val latestHitRadius = rememberUpdatedState(selectionHitRadius)
     val latestCallbacks = rememberUpdatedState(callbacks)
 
-    pointerInput(currentTool, strokeWidth, currentColor, shapeFilled) {
+    pointerInput(currentTool, strokeWidth, mosaicSize, currentColor, shapeFilled) {
         when (currentTool) {
             DrawingTool.MOVE -> Unit
 
@@ -295,6 +296,29 @@ fun Modifier.bindCanvasDragGestures(
                         interactionState = interactionState,
                         currentColor = currentColor,
                         strokeWidth = strokeWidth,
+                        callbacks = latestCallbacks.value,
+                        baselinePathCount = latestPaths.value.size
+                    )
+                },
+                onDragCancel = { interactionState.resetDragState() }
+            )
+
+            DrawingTool.MOSAIC -> detectDragGestures(
+                onDragStart = { offset ->
+                    handlePenDragStart(
+                        interactionState = interactionState,
+                        callbacks = latestCallbacks.value,
+                        offset = interactionState.moveGestureDownOffset ?: latestToCanvasOffset.value(offset)
+                    )
+                },
+                onDrag = { change, _ ->
+                    handlePenDrag(interactionState, latestToCanvasOffset.value(change.position))
+                    change.consume()
+                },
+                onDragEnd = {
+                    handleMosaicDragEnd(
+                        interactionState = interactionState,
+                        strokeWidth = mosaicSize,
                         callbacks = latestCallbacks.value,
                         baselinePathCount = latestPaths.value.size
                     )
@@ -538,7 +562,7 @@ fun Modifier.bindCanvasTapGestures(
                 )
             }
 
-            DrawingTool.PEN -> detectTapGestures(
+            DrawingTool.PEN, DrawingTool.MOSAIC -> detectTapGestures(
                 onTap = { offset ->
                     handleMoveTap(
                         pathHitTester = pathHitTester,

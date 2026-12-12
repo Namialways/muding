@@ -14,6 +14,12 @@ class PinOverlayRuntimeState(
     var cornerRadiusDp: Float = cornerRadiusDp.coerceIn(MIN_CORNER_RADIUS_DP, MAX_CORNER_RADIUS_DP)
         private set
 
+    var opacity: Float = MAX_OPACITY
+        private set
+
+    var locked: Boolean = false
+        private set
+
     private var uniformScale: Float = 1f
     private var freeScaleX: Float = 1f
     private var freeScaleY: Float = 1f
@@ -52,10 +58,20 @@ class PinOverlayRuntimeState(
         cornerRadiusDp = radiusDp.coerceIn(MIN_CORNER_RADIUS_DP, MAX_CORNER_RADIUS_DP)
     }
 
+    fun updateOpacity(value: Float) {
+        opacity = value.coerceIn(MIN_OPACITY, MAX_OPACITY)
+    }
+
+    fun updateLocked(value: Boolean) {
+        locked = value
+    }
+
     companion object {
         const val MIN_SCALE = 0.25f
         const val MAX_SCALE = 6f
         const val MIN_CORNER_RADIUS_DP = 0f
         const val MAX_CORNER_RADIUS_DP = 48f
+        const val MIN_OPACITY = 0.25f
+        const val MAX_OPACITY = 1f
     }
 }

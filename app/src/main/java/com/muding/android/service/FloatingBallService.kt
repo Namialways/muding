@@ -49,12 +49,14 @@ import com.muding.android.domain.usecase.FloatingBallAppearanceMode
 import com.muding.android.domain.usecase.FloatingBallClickAction
 import com.muding.android.domain.usecase.FloatingBallTheme
 import com.muding.android.domain.usecase.ScreenshotManager
+import com.muding.android.feature.capture.BitmapCropper
 import com.muding.android.feature.capture.CaptureDispatchRequest
 import com.muding.android.feature.capture.CaptureFlowCoordinator
 import com.muding.android.feature.onboarding.OnboardingGuideState
 import com.muding.android.feature.ocr.OcrFlowCoordinator
 import com.muding.android.presentation.bridge.ForegroundLaunchBridgeActivity
 import com.muding.android.presentation.crop.CaptureCropOverlay
+import com.muding.android.presentation.crop.CropOverlayAction
 import com.muding.android.presentation.ocr.OcrResultActivity
 import com.muding.android.presentation.source.ClipboardTextPinActivity
 import com.muding.android.presentation.source.GalleryOcrActivity
@@ -659,6 +661,10 @@ class FloatingBallService : Service(), LifecycleOwner, SavedStateRegistryOwner {
                         },
                         onConfirm = { cropRect ->
                             completeCaptureSelection(cropRect)
+                        },
+                        showMultiActionBar = true,
+                        onActionSelected = { action, cropRect ->
+                            completeCaptureAction(action, cropRect)
                         }
                     )
                 }
@@ -681,7 +687,61 @@ class FloatingBallService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         }
     }
 
-    private fun cropAndContinue(cropRectInBitmap: Rect) {
+    private fun completeCaptureAction(action: CropOverlayAction, cropRectInBitmap: Rect) {
+        when (action) {
+            CropOverlayAction.PIN -> cropAndContinue(
+                cropRectInBitmap = cropRectInBitmap,
+                forcedResultAction = CaptureResultAction.PIN_DIRECTLY
+            )
+            CropOverlayAction.EDIT -> cropAndContinue(
+                cropRectInBitmap = cropRectInBitmap,
+                forcedResultAction = CaptureResultAction.OPEN_EDITOR
+            )
+            CropOverlayAction.OCR -> ocrAndContinue(
+                cropRectInBitmap = cropRectInBitmap,
+                autoTranslate = pendingCaptureMode == CaptureEntryMode.TRANSLATE
+            )
+            CropOverlayAction.SAVE -> saveCropToGallery(cropRectInBitmap)
+        }
+    }
+
+    private fun saveCropToGallery(cropRectInBitmap: Rect) {
+        val bitmap = cropOverlayBitmap ?: return
+        lifecycleScope.launch {
+            try {
+                val cropped = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    BitmapCropper().crop(bitmap, cropRectInBitmap)
+                }
+                val saved = try {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        AppGraph.imageExportRepository(this@FloatingBallService).saveToGallery(cropped)
+                    }
+                } finally {
+                    cropped.recycle()
+                }
+                Toast.makeText(
+                    this@FloatingBallService,
+                    if (saved != null) "已保存到相册" else "保存失败",
+                    Toast.LENGTH_SHORT
+                ).show()
+            } catch (e: Exception) {
+                e.printStackTrace()
+                Toast.makeText(
+                    this@FloatingBallService,
+                    "保存失败：${e.message ?: "请重试"}",
+                    Toast.LENGTH_SHORT
+                ).show()
+            } finally {
+                pendingCaptureMode = CaptureEntryMode.PIN
+                dismissCropOverlay(recycleBitmap = true, restoreFloatingBall = true)
+            }
+        }
+    }
+
+    private fun cropAndContinue(
+        cropRectInBitmap: Rect,
+        forcedResultAction: CaptureResultAction? = null
+    ) {
         val bitmap = cropOverlayBitmap ?: return
         lifecycleScope.launch {
             try {
@@ -690,6 +750,7 @@ class FloatingBallService : Service(), LifecycleOwner, SavedStateRegistryOwner {
                     cropRectInBitmap = cropRectInBitmap,
                     request = CaptureDispatchRequest(
                         sourceType = PinSourceType.SCREENSHOT,
+                        forcedResultAction = forcedResultAction,
                         launchEditorInNewTask = true
                     )
                 )
@@ -1003,7 +1064,6 @@ class FloatingBallService : Service(), LifecycleOwner, SavedStateRegistryOwner {
                     FloatingMenu(
                         activePinCount = PinOverlayService.activePinCount,
                         onScreenshot = { startStandardScreenshot() },
-                        onScreenshotOcr = { startScreenshotOcr() },
                         onManagePins = { openPinManager() },
                         onGallery = { openGalleryPicker() },
                         onClipboardText = { openClipboardTextPin() },

@@ -14,6 +14,7 @@ data class EditorDocumentState(
     val recentColors: List<Color>,
     val quickAccessColors: List<Color>,
     val strokeWidth: Float,
+    val mosaicSize: Float,
     val eraserSize: Float,
     val eraserMode: EraserMode,
     val textSize: Float,
@@ -33,6 +34,7 @@ data class EditorScreenActions(
     val onApplyColor: (Color) -> Unit,
     val onToggleFavoriteColor: (Color) -> Unit,
     val onSelectStrokeWidth: (Float) -> Unit,
+    val onSelectMosaicSize: (Float) -> Unit,
     val onSelectTextSize: (Float) -> Unit,
     val onSelectTextOutlineEnabled: (Boolean) -> Unit,
     val onSelectShapeFilled: (Boolean) -> Unit,
@@ -54,6 +56,7 @@ fun AnnotationViewModel.buildDocumentState(): EditorDocumentState {
         recentColors = recentColors.toList(),
         quickAccessColors = quickAccessColors.toList(),
         strokeWidth = strokeWidth.value,
+        mosaicSize = mosaicSize.value,
         eraserSize = eraserSize.value,
         eraserMode = eraserMode.value,
         textSize = textSize.value,
@@ -75,6 +78,7 @@ fun AnnotationViewModel.buildScreenActions(): EditorScreenActions {
         onApplyColor = ::applyConfirmedColor,
         onToggleFavoriteColor = ::toggleFavoriteColor,
         onSelectStrokeWidth = ::selectStrokeWidth,
+        onSelectMosaicSize = ::selectMosaicSize,
         onSelectTextSize = ::selectTextSize,
         onSelectTextOutlineEnabled = ::selectTextOutlineEnabled,
         onSelectShapeFilled = ::selectShapeFilled,
@@ -96,5 +100,5 @@ fun AnnotationViewModel.buildScreenActions(): EditorScreenActions {
 }
 
 internal fun shouldAutoSelectAddedPath(path: DrawingPath): Boolean {
-    return path !is DrawingPath.PenPath
+    return path !is DrawingPath.PenPath && path !is DrawingPath.MosaicPath
 }

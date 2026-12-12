@@ -1,5 +1,6 @@
 package com.muding.android.presentation.editor
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
@@ -9,6 +10,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -17,13 +19,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.unit.Dp
@@ -39,6 +45,7 @@ private const val SELECTION_HIT_RADIUS = 18f
 @Composable
 fun DrawingCanvas(
     modifier: Modifier = Modifier,
+    sourceBitmap: Bitmap,
     viewportState: EditorViewportState,
     stageCenter: Offset,
     contentWidthDp: Dp,
@@ -48,6 +55,7 @@ fun DrawingCanvas(
     currentTool: DrawingTool?,
     currentColor: Color,
     strokeWidth: Float,
+    mosaicSize: Float,
     eraserSize: Float,
     eraserMode: EraserMode,
     textSize: Float,
@@ -69,6 +77,16 @@ fun DrawingCanvas(
     val localCanvasSize = remember { mutableStateOf(Size.Zero) }
     val latestPaths = rememberUpdatedState(paths)
     val latestSelectedPathIndex = rememberUpdatedState(selectedPathIndex)
+    val mosaicBitmap = remember(sourceBitmap) {
+        MosaicShaderHelper.createMosaicBitmap(sourceBitmap)
+    }
+    DisposableEffect(mosaicBitmap) {
+        onDispose {
+            if (!mosaicBitmap.isRecycled) {
+                mosaicBitmap.recycle()
+            }
+        }
+    }
 
     LaunchedEffect(paths) {
         interactionState.syncWithCommittedPaths(paths)
@@ -143,6 +161,7 @@ fun DrawingCanvas(
                         latestSelectedPathIndex = latestSelectedPathIndex,
                         currentColor = currentColor,
                         strokeWidth = strokeWidth,
+                        mosaicSize = mosaicSize,
                         shapeFilled = shapeFilled,
                         toCanvasOffset = toCanvasOffset,
                         toCanvasDelta = toCanvasDelta,
@@ -166,6 +185,22 @@ fun DrawingCanvas(
             }
         }
 
+    fun androidx.compose.ui.graphics.drawscope.DrawScope.drawMosaicPath(
+        path: Path,
+        strokeWidthPx: Float
+    ) {
+        if (mosaicBitmap.isRecycled) return
+        val mosaicPaint = MosaicShaderHelper.createMosaicPaint(
+            mosaicBitmap = mosaicBitmap,
+            targetWidthPx = size.width,
+            targetHeightPx = size.height,
+            strokeWidthPx = strokeWidthPx
+        )
+        drawIntoCanvas { canvas ->
+            canvas.nativeCanvas.drawPath(path.asAndroidPath(), mosaicPaint)
+        }
+    }
+
     fun androidx.compose.ui.graphics.drawscope.DrawScope.renderDrawingPath(
         drawingPath: DrawingPath,
         isSelected: Boolean
@@ -179,6 +214,11 @@ fun DrawingCanvas(
                     cap = StrokeCap.Round,
                     join = StrokeJoin.Round
                 )
+            )
+
+            is DrawingPath.MosaicPath -> drawMosaicPath(
+                path = drawingPath.path,
+                strokeWidthPx = drawingPath.strokeWidth
             )
 
             is DrawingPath.ArrowPath -> drawArrow(
@@ -290,15 +330,19 @@ fun DrawingCanvas(
                     }
 
                     interactionState.currentPath?.let { path ->
-                        drawPath(
-                            path = path,
-                            color = currentColor,
-                            style = Stroke(
-                                width = strokeWidth,
-                                cap = StrokeCap.Round,
-                                join = StrokeJoin.Round
+                        if (currentTool == DrawingTool.MOSAIC) {
+                            drawMosaicPath(path = path, strokeWidthPx = mosaicSize)
+                        } else {
+                            drawPath(
+                                path = path,
+                                color = currentColor,
+                                style = Stroke(
+                                    width = strokeWidth,
+                                    cap = StrokeCap.Round,
+                                    join = StrokeJoin.Round
+                                )
                             )
-                        )
+                        }
                     }
 
                     val start = interactionState.startPoint

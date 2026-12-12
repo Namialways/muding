@@ -47,6 +47,7 @@ import androidx.compose.material.icons.filled.CropSquare
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.GridOn
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.NorthEast
 import androidx.compose.material.icons.filled.PushPin
@@ -273,6 +274,7 @@ fun EditorBottomBar(
             EditorToolSpec(DrawingTool.RECTANGLE, Icons.Default.CropSquare, "矩形", R.string.tool_rectangle),
             EditorToolSpec(DrawingTool.CIRCLE, Icons.Default.RadioButtonUnchecked, "圆形", R.string.tool_circle),
             EditorToolSpec(DrawingTool.TEXT, Icons.Default.TextFields, "文字", R.string.tool_text),
+            EditorToolSpec(DrawingTool.MOSAIC, Icons.Default.GridOn, "马赛克", R.string.tool_mosaic),
             EditorToolSpec(DrawingTool.ERASER, Icons.Default.AutoFixOff, "橡皮", R.string.tool_eraser)
         )
     }
@@ -281,6 +283,7 @@ fun EditorBottomBar(
     val showInspector = hasSelection ||
         toolPanelState.showStrokeControls ||
         toolPanelState.showTextControls ||
+        toolPanelState.showMosaicControls ||
         toolPanelState.showEraserControls
 
     Column(
@@ -454,6 +457,16 @@ private fun FloatingInspectorPanel(
                     value = documentState.textSize,
                     valueRange = 14f..72f,
                     onValueChange = screenActions.onSelectTextSize
+                )
+            }
+
+            if (toolPanelState.showMosaicControls) {
+                CompactSliderRow(
+                    label = "粗细",
+                    valueLabel = documentState.mosaicSize.toInt().toString(),
+                    value = documentState.mosaicSize,
+                    valueRange = 16f..64f,
+                    onValueChange = screenActions.onSelectMosaicSize
                 )
             }
 

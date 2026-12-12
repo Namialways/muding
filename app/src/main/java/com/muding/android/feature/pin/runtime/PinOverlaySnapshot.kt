@@ -6,5 +6,7 @@ data class PinOverlaySnapshot(
     val id: String,
     val title: String,
     val bitmap: Bitmap,
-    val visible: Boolean
+    val visible: Boolean,
+    val opacity: Float = PinOverlayRuntimeState.MAX_OPACITY,
+    val locked: Boolean = false
 )

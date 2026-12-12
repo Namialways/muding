@@ -27,6 +27,15 @@ internal fun scaleDrawingPathForCanvasResize(
             )
         }
 
+        is DrawingPath.MosaicPath -> {
+            val scaledPoints = path.points.map { it.scaleBy(scale) }
+            path.copy(
+                path = buildComposePath(scaledPoints),
+                strokeWidth = path.strokeWidth * scale.scalar,
+                points = scaledPoints
+            )
+        }
+
         is DrawingPath.ArrowPath -> path.copy(
             start = path.start.scaleBy(scale),
             end = path.end.scaleBy(scale),

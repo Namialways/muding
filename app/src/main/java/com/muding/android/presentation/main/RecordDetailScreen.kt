@@ -30,7 +30,9 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Divider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -58,8 +60,10 @@ import com.muding.android.domain.usecase.PinHistorySourceType
 fun RecordDetailScreen(
     modifier: Modifier = Modifier,
     record: PinHistoryRecord,
+    recognizingText: Boolean = false,
     onRestore: () -> Unit,
     onEdit: () -> Unit,
+    onRecognizeText: () -> Unit = {},
     onSaveToGallery: () -> Unit,
     onShare: () -> Unit,
     onDelete: () -> Unit
@@ -118,8 +122,16 @@ fun RecordDetailScreen(
                     ) {
                         DetailQuickActionItem(
                             icon = Icons.Default.Edit,
-                            label = if (hasAnnotations) "修改标注" else "标注",
+                            label = if (hasAnnotations) "改标注" else "标注",
                             onClick = onEdit,
+                            modifier = Modifier.weight(1f)
+                        )
+                        DetailQuickActionItem(
+                            icon = Icons.Default.TextFields,
+                            label = if (recognizingText) "识别中" else "识字",
+                            onClick = onRecognizeText,
+                            enabled = !recognizingText,
+                            loading = recognizingText,
                             modifier = Modifier.weight(1f)
                         )
                         DetailQuickActionItem(
@@ -269,24 +281,34 @@ private fun DetailQuickActionItem(
     label: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    tint: Color? = null
+    tint: Color? = null,
+    enabled: Boolean = true,
+    loading: Boolean = false
 ) {
     val tokens = rememberMainUiTokens()
-    val resolvedTint = tint ?: tokens.palette.title
+    val resolvedTint = (tint ?: tokens.palette.title).copy(alpha = if (enabled) 1f else 0.5f)
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
+            .clickable(enabled = enabled, onClick = onClick)
             .padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = label,
-            tint = resolvedTint,
-            modifier = Modifier.size(20.dp)
-        )
+        if (loading) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(20.dp),
+                strokeWidth = 2.dp,
+                color = tokens.palette.accent
+            )
+        } else {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = resolvedTint,
+                modifier = Modifier.size(20.dp)
+            )
+        }
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium,

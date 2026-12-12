@@ -19,6 +19,7 @@ import androidx.core.app.ActivityCompat
 import androidx.lifecycle.lifecycleScope
 import com.muding.android.app.AppGraph
 import com.muding.android.core.model.PinSourceType
+import com.muding.android.data.image.UriBitmapDecoder
 import com.muding.android.data.repository.AnnotationSessionRepository
 import com.muding.android.data.repository.PinHistoryRepository
 import com.muding.android.data.repository.RecentPinRepository
@@ -32,6 +33,7 @@ import com.muding.android.domain.usecase.FloatingBallAppearanceMode
 import com.muding.android.domain.usecase.FloatingBallTheme
 import com.muding.android.domain.usecase.PermissionHandler
 import com.muding.android.domain.usecase.PinHistoryMetadata
+import com.muding.android.domain.usecase.PinHistoryRecord
 import com.muding.android.domain.usecase.RecordImageExporter
 import com.muding.android.feature.floatingball.FloatingBallImageProcessor
 import com.muding.android.feature.pin.creation.EditorLaunchRequest
@@ -44,10 +46,13 @@ import com.muding.android.presentation.main.MainScreenSnapshot
 import com.muding.android.presentation.main.PermissionSupportUiState
 import com.muding.android.presentation.main.UpdateCheckUiState
 import com.muding.android.presentation.main.buildDiagnosticLogContent
+import com.muding.android.presentation.ocr.OcrResultActivity
 import com.muding.android.presentation.source.FloatingBallImagePickerActivity
 import com.muding.android.presentation.theme.MudingTheme
 import com.muding.android.service.FloatingBallService
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 class MainActivity : ComponentActivity() {
@@ -81,6 +86,7 @@ class MainActivity : ComponentActivity() {
     private var hasNotificationPermission by mutableStateOf(true)
     private var hasRequestedNotificationPermission = false
     private var recordsRefreshTick by mutableIntStateOf(0)
+    private var recognizingHistoryText by mutableStateOf(false)
     private var floatingBallSettings by mutableStateOf(defaultFloatingBallSettings())
     private var onboardingGuideProgress by mutableStateOf(defaultOnboardingGuideProgress())
 
@@ -236,6 +242,11 @@ class MainActivity : ComponentActivity() {
                     onDeleteHistory = { record ->
                         pinHistoryRepository.delete(record.id)
                     },
+                    onDeleteHistories = { records ->
+                        records.forEach { record ->
+                            pinHistoryRepository.delete(record.id)
+                        }
+                    },
                     onRestoreHistory = { record ->
                         lifecycleScope.launch {
                             val request = pinCreationCoordinator.createRequest(
@@ -264,6 +275,10 @@ class MainActivity : ComponentActivity() {
                                 historyRecordId = record.id
                             )
                         )
+                    },
+                    recognizingHistoryText = recognizingHistoryText,
+                    onRecognizeHistoryText = { record ->
+                        recognizeHistoryRecordText(record)
                     },
                     onSaveHistoryToGallery = { record ->
                         lifecycleScope.launch {
@@ -420,6 +435,63 @@ class MainActivity : ComponentActivity() {
     private fun startFloatingBallService() {
         val intent = Intent(this, FloatingBallService::class.java)
         startService(intent)
+    }
+
+    private fun recognizeHistoryRecordText(record: PinHistoryRecord) {
+        if (recognizingHistoryText) return
+        val rawUri = record.imageUri.trim()
+        if (rawUri.isEmpty()) {
+            Toast.makeText(this, "图片不可用", Toast.LENGTH_SHORT).show()
+            return
+        }
+        recognizingHistoryText = true
+        lifecycleScope.launch {
+            try {
+                val bitmap = withContext(Dispatchers.IO) {
+                    val parsed = Uri.parse(rawUri)
+                    val uri = if (parsed.scheme.isNullOrBlank()) {
+                        val file = File(rawUri)
+                        if (file.exists()) Uri.fromFile(file) else null
+                    } else {
+                        parsed
+                    } ?: return@withContext null
+                    UriBitmapDecoder(contentResolver).decodeSampled(
+                        uri = uri,
+                        target = RecordImageExporter.exportDecodeTarget()
+                    )
+                }
+                if (bitmap == null) {
+                    Toast.makeText(this@MainActivity, "无法加载图片", Toast.LENGTH_SHORT).show()
+                    return@launch
+                }
+                val recognizedText = try {
+                    AppGraph.ocrEngine().recognize(bitmap).normalizedText
+                } finally {
+                    if (!bitmap.isRecycled) {
+                        bitmap.recycle()
+                    }
+                }
+                if (recognizedText.isBlank()) {
+                    Toast.makeText(this@MainActivity, "未识别到文字", Toast.LENGTH_SHORT).show()
+                    return@launch
+                }
+                startActivity(
+                    Intent(this@MainActivity, OcrResultActivity::class.java).apply {
+                        putExtra(OcrResultActivity.EXTRA_RECOGNIZED_TEXT, recognizedText)
+                        putExtra(OcrResultActivity.EXTRA_FINISH_TO_BACKGROUND, false)
+                        putExtra(OcrResultActivity.EXTRA_RESTORE_FLOATING_BALL, false)
+                    }
+                )
+            } catch (e: Exception) {
+                Toast.makeText(
+                    this@MainActivity,
+                    "识字失败：${e.message ?: "请稍后重试"}",
+                    Toast.LENGTH_SHORT
+                ).show()
+            } finally {
+                recognizingHistoryText = false
+            }
+        }
     }
 
     private fun openFloatingBallImagePicker() {

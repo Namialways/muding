@@ -11,6 +11,7 @@ data class EditorToolPanelState(
     val showStrokeControls: Boolean,
     val showTextControls: Boolean,
     val showFillControls: Boolean,
+    val showMosaicControls: Boolean,
     val showEraserControls: Boolean
 )
 
@@ -34,6 +35,7 @@ fun AnnotationViewModel.buildToolPanelState(): EditorToolPanelState {
             currentTool == DrawingTool.CIRCLE ||
             selectedPath is DrawingPath.RectanglePath ||
             selectedPath is DrawingPath.CirclePath,
+        showMosaicControls = currentTool == DrawingTool.MOSAIC,
         showEraserControls = currentTool == DrawingTool.ERASER
     )
 }

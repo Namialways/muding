@@ -94,6 +94,7 @@ class PinOverlayWindowController(
             this.scaleMode = this@PinOverlayWindowController.scaleMode
             this.shadowEnabled = runtimeState.shadowEnabled
             this.cornerRadiusPx = runtimeState.cornerRadiusDp * density
+            this.alpha = runtimeState.opacity
             onFocusRequested = {
                 onInteracted()
                 onFocusRequested()
@@ -142,6 +143,12 @@ class PinOverlayWindowController(
     var visible: Boolean = true
         private set
 
+    val opacity: Float
+        get() = runtimeState.opacity
+
+    val locked: Boolean
+        get() = runtimeState.locked
+
     init {
         applyOverlaySize(calculateOverlaySize())
     }
@@ -181,13 +188,39 @@ class PinOverlayWindowController(
             id = id,
             title = title,
             bitmap = bitmap,
-            visible = visible
+            visible = visible,
+            opacity = runtimeState.opacity,
+            locked = runtimeState.locked
         )
     }
 
     fun setVisible(visible: Boolean) {
         this.visible = visible
         overlayView.visibility = if (visible) View.VISIBLE else View.GONE
+    }
+
+    fun setOpacity(opacity: Float) {
+        runtimeState.updateOpacity(opacity)
+        overlayView.alpha = runtimeState.opacity
+    }
+
+    fun setLocked(locked: Boolean) {
+        val wasLocked = runtimeState.locked
+        runtimeState.updateLocked(locked)
+        overlayParams.flags = if (locked) {
+            overlayParams.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        } else {
+            overlayParams.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+        }
+        if (attached && overlayView.isAttachedToWindow) {
+            try {
+                windowManager.updateViewLayout(overlayView, overlayParams)
+            } catch (_: Exception) {
+            }
+        }
+        if (locked && !wasLocked) {
+            Toast.makeText(context, "已锁定防误触，可在贴图管理中解锁", Toast.LENGTH_SHORT).show()
+        }
     }
 
     fun bringToFront() {

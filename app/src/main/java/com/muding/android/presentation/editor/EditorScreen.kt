@@ -263,6 +263,7 @@ fun AnnotationEditorScreenContent(
 
         DrawingCanvas(
             modifier = Modifier.fillMaxSize(),
+            sourceBitmap = bitmap,
             viewportState = viewportState,
             stageCenter = resolvedStageCenter,
             contentWidthDp = contentWidthDp,
@@ -278,6 +279,7 @@ fun AnnotationEditorScreenContent(
             currentTool = documentState.currentTool,
             currentColor = documentState.currentColor,
             strokeWidth = documentState.strokeWidth,
+            mosaicSize = documentState.mosaicSize,
             eraserSize = documentState.eraserSize,
             eraserMode = documentState.eraserMode,
             textSize = documentState.textSize,

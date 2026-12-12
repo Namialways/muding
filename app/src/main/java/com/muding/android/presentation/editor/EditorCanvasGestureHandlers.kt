@@ -198,6 +198,31 @@ fun handlePenDragEnd(
     interactionState.deferResetDragState()
 }
 
+fun handleMosaicDragEnd(
+    interactionState: EditorCanvasInteractionState,
+    strokeWidth: Float,
+    callbacks: EditorCanvasCallbacks,
+    baselinePathCount: Int = -1
+) {
+    val points = interactionState.currentPenPoints.toList()
+    if (points.isNotEmpty()) {
+        val smoothPath = buildSmoothPenPath(points)
+        val newMosaicPath = DrawingPath.MosaicPath(
+            path = smoothPath,
+            strokeWidth = strokeWidth,
+            points = points
+        )
+        if (baselinePathCount >= 0) {
+            interactionState.stageCommittedNewPath(newMosaicPath, baselinePathCount)
+        } else {
+            interactionState.deferResetDragState()
+        }
+        callbacks.onPathAdded(newMosaicPath)
+        return
+    }
+    interactionState.deferResetDragState()
+}
+
 fun handleShapeDragStart(
     interactionState: EditorCanvasInteractionState,
     callbacks: EditorCanvasCallbacks,

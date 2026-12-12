@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import com.muding.android.domain.model.DrawingPath
+import com.muding.android.presentation.editor.MosaicShaderHelper
 import com.muding.android.presentation.editor.computeArrowGeometry
 
 class AnnotationRenderer {
@@ -42,6 +43,14 @@ class AnnotationRenderer {
             strokeJoin = Paint.Join.ROUND
         }
 
+        val hasMosaic = paths.any { it is DrawingPath.MosaicPath }
+        val mosaicBitmap = if (hasMosaic) {
+            MosaicShaderHelper.createMosaicBitmap(originalBitmap)
+        } else {
+            null
+        }
+
+        try {
         paths.forEach { path ->
             when (path) {
                 is DrawingPath.PenPath -> {
@@ -55,6 +64,23 @@ class AnnotationRenderer {
                         }
                     )
                     canvas.drawPath(scaledPath, paint)
+                }
+
+                is DrawingPath.MosaicPath -> {
+                    val mosaic = mosaicBitmap ?: return@forEach
+                    val mosaicPaint = MosaicShaderHelper.createMosaicPaint(
+                        mosaicBitmap = mosaic,
+                        targetWidthPx = originalBitmap.width.toFloat(),
+                        targetHeightPx = originalBitmap.height.toFloat(),
+                        strokeWidthPx = path.strokeWidth * scaleAverage
+                    )
+                    val scaledPath = android.graphics.Path(path.path.asAndroidPath())
+                    scaledPath.transform(
+                        android.graphics.Matrix().apply {
+                            setScale(scaleX, scaleY)
+                        }
+                    )
+                    canvas.drawPath(scaledPath, mosaicPaint)
                 }
 
                 is DrawingPath.ArrowPath -> {
@@ -140,6 +166,9 @@ class AnnotationRenderer {
                     canvas.restore()
                 }
             }
+        }
+        } finally {
+            mosaicBitmap?.recycle()
         }
 
         return resultBitmap

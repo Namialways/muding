@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.Path
 enum class DrawingTool {
     MOVE,
     PEN,
+    MOSAIC,
     ERASER,
     ARROW,
     RECTANGLE,
@@ -18,6 +19,12 @@ sealed class DrawingPath {
     data class PenPath(
         val path: Path,
         val color: Color,
+        val strokeWidth: Float,
+        val points: List<Offset> = emptyList()
+    ) : DrawingPath()
+
+    data class MosaicPath(
+        val path: Path,
         val strokeWidth: Float,
         val points: List<Offset> = emptyList()
     ) : DrawingPath()

@@ -501,6 +501,16 @@ class PinOverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         notifyManagerChanged()
     }
 
+    private fun setOverlayLocked(overlayId: String, locked: Boolean) {
+        overlays[overlayId]?.setLocked(locked)
+        notifyManagerChanged()
+    }
+
+    private fun setOverlayOpacity(overlayId: String, opacity: Float) {
+        overlays[overlayId]?.setOpacity(opacity)
+        notifyManagerChanged()
+    }
+
     private fun setAllOverlaysVisible(visible: Boolean) {
         overlays.keys.toList().forEach { setOverlayVisible(it, visible) }
     }
@@ -599,6 +609,13 @@ class PinOverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
                         onToggleVisible = { id ->
                             val current = overlays[id]?.visible ?: return@PinManagerContent
                             setOverlayVisible(id, !current)
+                        },
+                        onToggleLocked = { id ->
+                            val current = overlays[id]?.locked ?: return@PinManagerContent
+                            setOverlayLocked(id, !current)
+                        },
+                        onOpacityChange = { id, opacity ->
+                            setOverlayOpacity(id, opacity)
                         },
                         onSaveOne = { id -> saveOverlayToGallery(id) },
                         onCloseOne = { id -> closeOverlayFromManager(id) },
