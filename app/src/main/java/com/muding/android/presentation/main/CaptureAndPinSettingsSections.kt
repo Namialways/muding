@@ -15,14 +15,18 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Camera
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Download
@@ -47,6 +51,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -322,28 +327,38 @@ private fun CaptureActionBottomSheet(
     onDismiss: () -> Unit,
     onSelect: (CaptureResultAction) -> Unit
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    val tokens = rememberMainUiTokens()
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = tokens.palette.pageBackground
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             SectionHeader(
-                title = "截图结果",
-                description = "选择完成截图选区后的默认去向。"
+                title = "截图后动作",
+                description = "选择单击截图完成选区后的默认去向。"
             )
-            CaptureOptionRow(
+            Spacer(modifier = Modifier.height(2.dp))
+            SettingsSheetOptionCard(
                 title = "截图后直接贴图到屏幕",
+                subtitle = "最快速度悬浮展示截图内容",
                 selected = selectedAction == CaptureResultAction.PIN_DIRECTLY,
-                onSelect = { onSelect(CaptureResultAction.PIN_DIRECTLY) }
+                onClick = { onSelect(CaptureResultAction.PIN_DIRECTLY) }
             )
-            CaptureOptionRow(
+            SettingsSheetOptionCard(
                 title = "截图后进入编辑器",
+                subtitle = "先涂鸦、打码或加标注再贴图",
                 selected = selectedAction == CaptureResultAction.OPEN_EDITOR,
-                onSelect = { onSelect(CaptureResultAction.OPEN_EDITOR) }
+                onClick = { onSelect(CaptureResultAction.OPEN_EDITOR) }
             )
-            Spacer(modifier = Modifier.padding(bottom = 4.dp))
         }
     }
 }
@@ -355,25 +370,102 @@ private fun FloatingBallClickActionBottomSheet(
     onDismiss: () -> Unit,
     onSelect: (FloatingBallClickAction) -> Unit
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    val tokens = rememberMainUiTokens()
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = tokens.palette.pageBackground
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             SectionHeader(
                 title = "悬浮球点击动作",
                 description = "长按悬浮球仍会打开完整快捷菜单。"
             )
+            Spacer(modifier = Modifier.height(2.dp))
             FloatingBallClickAction.entries.forEach { action ->
-                CaptureOptionRow(
+                SettingsSheetOptionCard(
                     title = floatingBallClickActionLabel(action),
                     selected = selectedAction == action,
-                    onSelect = { onSelect(action) }
+                    onClick = { onSelect(action) }
                 )
             }
-            Spacer(modifier = Modifier.padding(bottom = 4.dp))
+        }
+    }
+}
+
+@Composable
+private fun SettingsSheetOptionCard(
+    title: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    subtitle: String? = null
+) {
+    val tokens = rememberMainUiTokens()
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(14.dp),
+        color = if (selected) {
+            tokens.palette.surfaceAccent.copy(alpha = 0.72f)
+        } else {
+            tokens.palette.surfaceStrong
+        },
+        border = BorderStroke(
+            width = if (selected) 1.5.dp else 1.dp,
+            color = if (selected) tokens.palette.accent else tokens.palette.outline
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (selected) tokens.palette.accent else tokens.palette.title
+                )
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = tokens.palette.body
+                    )
+                }
+            }
+            if (selected) {
+                Surface(
+                    modifier = Modifier.size(22.dp),
+                    shape = CircleShape,
+                    color = tokens.palette.accent
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Default.Check,
+                            contentDescription = "已选中",
+                            tint = Color.White,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
+            }
         }
     }
 }
