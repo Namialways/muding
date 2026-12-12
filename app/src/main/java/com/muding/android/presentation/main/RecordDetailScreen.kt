@@ -33,7 +33,7 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Divider
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -194,7 +194,7 @@ fun RecordDetailScreen(
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
-                        Divider(color = tokens.palette.outline.copy(alpha = 0.45f))
+                        HorizontalDivider(color = tokens.palette.outline.copy(alpha = 0.45f))
                     }
                     InlineValueRow(label = "来源", value = historySourceLabel(record.sourceType))
                     InlineValueRow(label = "时间", value = formatTimestamp(record.createdAt))
@@ -371,7 +371,7 @@ private fun DetailTextContentCard(
                     }
                 }
             }
-            Divider(
+            HorizontalDivider(
                 modifier = Modifier.padding(horizontal = 14.dp),
                 color = tokens.palette.outline.copy(alpha = 0.45f)
             )

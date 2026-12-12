@@ -38,7 +38,7 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Divider
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -127,7 +127,7 @@ internal fun CaptureAndFloatingSettingsSection(
                             value = if (accessibilityScreenshotEnabled) "已开启" else "未开启",
                             onClick = { accessibilityGuideVisible = true }
                         )
-                        Divider(
+                        HorizontalDivider(
                             modifier = Modifier.padding(horizontal = 16.dp),
                             color = tokens.palette.outline.copy(alpha = 0.55f)
                         )
@@ -137,7 +137,7 @@ internal fun CaptureAndFloatingSettingsSection(
                         value = captureActionLabel(selectedAction),
                         onClick = { captureActionSheetVisible = true }
                     )
-                    Divider(
+                    HorizontalDivider(
                         modifier = Modifier.padding(horizontal = 16.dp),
                         color = tokens.palette.outline.copy(alpha = 0.55f)
                     )
@@ -247,7 +247,7 @@ internal fun CaptureAndFloatingSettingsSection(
                     }
                 }
 
-                Divider(color = tokens.palette.outline.copy(alpha = 0.45f))
+                HorizontalDivider(color = tokens.palette.outline.copy(alpha = 0.45f))
 
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Row(
@@ -630,7 +630,7 @@ internal fun PinAndInteractionSettingsSection(
                     )
                 }
 
-                Divider(color = tokens.palette.outline.copy(alpha = 0.45f))
+                HorizontalDivider(color = tokens.palette.outline.copy(alpha = 0.45f))
 
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Row(

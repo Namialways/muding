@@ -164,7 +164,7 @@ fun handlePenDrag(
         val control = points[points.lastIndex - 1]
         val midX = (control.x + position.x) / 2f
         val midY = (control.y + position.y) / 2f
-        path.quadraticBezierTo(control.x, control.y, midX, midY)
+        path.quadraticTo(control.x, control.y, midX, midY)
     } else {
         interactionState.currentPath = buildSmoothPenPath(points)
     }

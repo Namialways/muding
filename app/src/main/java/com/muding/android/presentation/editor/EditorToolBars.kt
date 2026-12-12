@@ -39,6 +39,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Redo
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.AutoFixOff
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
@@ -52,13 +54,11 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.NorthEast
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
-import androidx.compose.material.icons.filled.Redo
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.TextFields
-import androidx.compose.material.icons.filled.Undo
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -164,13 +164,13 @@ fun EditorTopBar(
                 horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 EditorSmallIconButton(
-                    icon = Icons.Default.Undo,
+                    icon = Icons.AutoMirrored.Filled.Undo,
                     contentDescription = stringResource(R.string.action_undo),
                     enabled = canUndo,
                     onClick = onUndo
                 )
                 EditorSmallIconButton(
-                    icon = Icons.Default.Redo,
+                    icon = Icons.AutoMirrored.Filled.Redo,
                     contentDescription = stringResource(R.string.action_redo),
                     enabled = canRedo,
                     onClick = onRedo

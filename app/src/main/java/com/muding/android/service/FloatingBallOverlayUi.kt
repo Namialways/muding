@@ -23,10 +23,10 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.ViewList
+import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Divider
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -211,9 +211,9 @@ internal fun FloatingMenu(
                 text = "截图",
                 onClick = onScreenshot
             )
-            Divider(modifier = Modifier.padding(vertical = 4.dp))
+            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
             MenuButton(
-                icon = Icons.Default.ViewList,
+                icon = Icons.AutoMirrored.Filled.ViewList,
                 text = if (activePinCount > 0) "贴图管理 ($activePinCount)" else "贴图管理",
                 onClick = onManagePins
             )
@@ -227,7 +227,7 @@ internal fun FloatingMenu(
                 text = "剪贴板贴图",
                 onClick = onClipboardText
             )
-            Divider(modifier = Modifier.padding(vertical = 4.dp))
+            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)

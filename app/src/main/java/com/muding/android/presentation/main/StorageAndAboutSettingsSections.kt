@@ -30,14 +30,14 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Divider
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -104,7 +104,7 @@ internal fun StorageAndRecordsSettingsSection(
             SettingGroup(title = "存储占用") {
                 InlineValueRow("图片缓存", formatFileSize(snapshot.runtimeStorage.imageCacheBytes))
                 InlineValueRow("工作记录", formatFileSize(snapshot.runtimeStorage.recordBytes))
-                Divider(color = tokens.palette.outline.copy(alpha = 0.45f))
+                HorizontalDivider(color = tokens.palette.outline.copy(alpha = 0.45f))
                 InlineValueRow("总占用", formatFileSize(snapshot.runtimeStorage.totalBytes))
             }
         }
@@ -141,7 +141,7 @@ internal fun StorageAndRecordsSettingsSection(
                             onCheckedChange = onPinHistoryEnabledChanged
                         )
                     }
-                    Divider(
+                    HorizontalDivider(
                         modifier = Modifier.padding(horizontal = 16.dp),
                         color = tokens.palette.outline.copy(alpha = 0.5f)
                     )
@@ -160,7 +160,7 @@ internal fun StorageAndRecordsSettingsSection(
                             )
                         }
                     )
-                    Divider(
+                    HorizontalDivider(
                         modifier = Modifier.padding(horizontal = 16.dp),
                         color = tokens.palette.outline.copy(alpha = 0.5f)
                     )
@@ -197,7 +197,7 @@ internal fun StorageAndRecordsSettingsSection(
                         value = "",
                         onClick = { dialogState.request(StorageMaintenanceAction.CLEAR_WORK_RECORDS) }
                     )
-                    Divider(
+                    HorizontalDivider(
                         modifier = Modifier.padding(horizontal = 16.dp),
                         color = tokens.palette.outline.copy(alpha = 0.5f)
                     )
@@ -362,7 +362,7 @@ internal fun AboutSettingsSection(
                         value = "",
                         onClick = { showingPrivacyDetail = true }
                     )
-                    Divider(
+                    HorizontalDivider(
                         modifier = Modifier.padding(horizontal = 16.dp),
                         color = tokens.palette.outline.copy(alpha = 0.5f)
                     )
@@ -532,7 +532,7 @@ private fun AboutHeroPanel(
                     color = tokens.palette.accent
                 )
                 Icon(
-                    imageVector = Icons.Default.OpenInNew,
+                    imageVector = Icons.AutoMirrored.Filled.OpenInNew,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                     tint = tokens.palette.accent

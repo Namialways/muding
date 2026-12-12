@@ -85,7 +85,7 @@ internal fun buildSmoothPenPath(points: List<Offset>): Path {
         val next = points[i + 1]
         val midX = (current.x + next.x) / 2f
         val midY = (current.y + next.y) / 2f
-        path.quadraticBezierTo(current.x, current.y, midX, midY)
+        path.quadraticTo(current.x, current.y, midX, midY)
     }
     val last = points.last()
     path.lineTo(last.x, last.y)
