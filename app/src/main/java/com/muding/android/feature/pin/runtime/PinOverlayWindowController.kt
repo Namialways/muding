@@ -32,8 +32,9 @@ class PinOverlayWindowController(
     defaultCornerRadiusDp: Float,
     initialContentWidthPx: Int?,
     initialContentHeightPx: Int?,
-    initialX: Int,
-    initialY: Int,
+    initialX: Int? = null,
+    initialY: Int? = null,
+    cascadeIndex: Int = 0,
     private val onInteracted: () -> Unit,
     private val onFocusRequested: () -> Unit,
     private val onEditRequested: () -> Unit,
@@ -76,8 +77,8 @@ class PinOverlayWindowController(
         PixelFormat.TRANSLUCENT
     ).apply {
         gravity = Gravity.TOP or Gravity.START
-        x = initialX
-        y = initialY
+        x = initialX ?: 0
+        y = initialY ?: 0
     }
 
     var overlayView: PinnedImageRenderView = createOverlayView()
@@ -145,7 +146,14 @@ class PinOverlayWindowController(
         get() = runtimeState.locked
 
     init {
-        applyOverlaySize(calculateOverlaySize())
+        val initialSize = calculateOverlaySize()
+        if (initialX == null || initialY == null) {
+            val screen = getScreenBounds()
+            val cascadeOffset = (cascadeIndex % 5) * (16f * density).roundToInt()
+            overlayParams.x = initialX ?: (screen.left + (screen.width() - initialSize.viewWidth) / 2 + cascadeOffset)
+            overlayParams.y = initialY ?: (screen.top + (screen.height() - initialSize.viewHeight) / 2 + cascadeOffset)
+        }
+        applyOverlaySize(initialSize)
     }
 
     fun attach(): Boolean {

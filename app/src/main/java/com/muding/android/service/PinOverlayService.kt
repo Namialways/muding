@@ -292,8 +292,7 @@ class PinOverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
             defaultCornerRadiusDp = appearanceSettings.cornerRadiusDp,
             initialContentWidthPx = initialContentWidthPx,
             initialContentHeightPx = initialContentHeightPx,
-            initialX = 120 + overlays.size * 36,
-            initialY = 220 + overlays.size * 36,
+            cascadeIndex = overlays.size,
             onInteracted = { markPinOverlayHintSeen() },
             onFocusRequested = {
                 bringOverlayToFront(overlayId)
