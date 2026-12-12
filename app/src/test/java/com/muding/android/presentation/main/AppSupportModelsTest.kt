@@ -133,6 +133,20 @@ class AppSupportModelsTest {
     }
 
     @Test
+    fun `auto update cooldown is recorded only after successful check`() {
+        assertTrue(
+            shouldRecordAutoUpdateCheck(
+                AppUpdateResult.Available(
+                    latestVersionName = "v1.3.0",
+                    releaseUrl = "https://github.com/Namialways/muding/releases/tag/v1.3.0"
+                )
+            )
+        )
+        assertTrue(shouldRecordAutoUpdateCheck(AppUpdateResult.UpToDate("1.3.0")))
+        assertFalse(shouldRecordAutoUpdateCheck(AppUpdateResult.Failed("network timeout")))
+    }
+
+    @Test
     fun `startup update dialog skips ignored version and resumes for newer version`() {
         val v120 = AppUpdateResult.Available(
             latestVersionName = "v1.2.0",

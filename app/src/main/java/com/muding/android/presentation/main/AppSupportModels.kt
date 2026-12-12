@@ -126,6 +126,10 @@ internal fun shouldRunAutoUpdateCheck(
     return (nowMs - lastCheckAtMs) >= cooldownMs
 }
 
+internal fun shouldRecordAutoUpdateCheck(result: AppUpdateResult): Boolean {
+    return result is AppUpdateResult.Available || result is AppUpdateResult.UpToDate
+}
+
 internal fun shouldShowStartupUpdateDialog(
     result: AppUpdateResult,
     ignoredVersionTag: String?

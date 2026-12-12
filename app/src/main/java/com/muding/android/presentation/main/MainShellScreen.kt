@@ -287,9 +287,12 @@ fun MainScreen(
         if (!shouldRunAutoUpdateCheck(lastCheckAtMs = lastAutoUpdateCheckAtMs, nowMs = nowMs)) {
             return@LaunchedEffect
         }
-        lastAutoUpdateCheckAtMs = nowMs
-        onRecordAutoUpdateCheck(nowMs)
         val result = onCheckForUpdates()
+        if (shouldRecordAutoUpdateCheck(result)) {
+            val recordedAtMs = System.currentTimeMillis()
+            lastAutoUpdateCheckAtMs = recordedAtMs
+            onRecordAutoUpdateCheck(recordedAtMs)
+        }
         if (result is AppUpdateResult.Available) {
             updateCheckUiState = UpdateCheckUiState.fromResult(result)
             if (shouldShowStartupUpdateDialog(result, ignoredUpdateVersionTag)) {
