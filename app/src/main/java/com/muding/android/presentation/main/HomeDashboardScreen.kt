@@ -326,7 +326,7 @@ fun CompactOnboardingBanner(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
-                text = "手势：长按悬浮球开菜单 · 长按贴图编辑 · 双击贴图关闭",
+                text = "手势：长按悬浮球开菜单 · 长按贴图编辑 · 双击关闭贴图\n提示：长按历史卡片可批量删除 · 点星标收藏可防自动清理与误删",
                 modifier = Modifier.weight(1f),
                 style = MaterialTheme.typography.bodySmall,
                 color = tokens.palette.body

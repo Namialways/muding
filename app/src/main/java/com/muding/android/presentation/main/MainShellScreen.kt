@@ -509,7 +509,13 @@ fun MainScreen(
                             val favoriteGold = Color(0xFFE6A23C)
                             IconButton(
                                 onClick = {
+                                    val willFavorite = !selectedRecord.favorite
                                     runRecordsMutation { onToggleFavoriteHistory(selectedRecord) }
+                                    Toast.makeText(
+                                        context,
+                                        if (willFavorite) "已收藏，不会自动清理或被误删" else "已取消收藏",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
                                 }
                             ) {
                                 Icon(
@@ -689,7 +695,15 @@ fun MainScreen(
                     onHomeOnboardingGuideSeen()
                 },
                 onDeleteHistory = { runRecordsMutation { onDeleteHistory(it) } },
-                onToggleFavoriteHistory = { runRecordsMutation { onToggleFavoriteHistory(it) } },
+                onToggleFavoriteHistory = { record ->
+                    val willFavorite = !record.favorite
+                    runRecordsMutation { onToggleFavoriteHistory(record) }
+                    Toast.makeText(
+                        context,
+                        if (willFavorite) "已收藏，不会自动清理或被误删" else "已取消收藏",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                },
                 onRestoreHistory = onRestoreHistory,
                 onEditHistory = onEditHistory,
                 onSaveHistoryToGallery = onSaveHistoryToGallery,
