@@ -28,7 +28,9 @@ interface PinHistoryRepository {
     )
     fun list(): List<PinHistoryRecord>
     fun get(id: String): PinHistoryRecord?
+    fun setFavorite(id: String, favorite: Boolean): Boolean = false
     fun delete(id: String)
+    fun clearUnfavorited() = clear()
     fun clear()
     fun prune(maxCount: Int, maxDays: Int)
     fun visibleDirectoryPath(): String
@@ -70,8 +72,16 @@ class FilePinHistoryRepository(
 
     override fun get(id: String): PinHistoryRecord? = PinHistoryStore.get(context, id)
 
+    override fun setFavorite(id: String, favorite: Boolean): Boolean {
+        return PinHistoryStore.setFavorite(context, id, favorite)
+    }
+
     override fun delete(id: String) {
         PinHistoryStore.delete(context, id)
+    }
+
+    override fun clearUnfavorited() {
+        PinHistoryStore.clearUnfavorited(context)
     }
 
     override fun clear() {

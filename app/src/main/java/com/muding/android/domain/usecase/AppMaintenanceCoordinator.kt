@@ -18,13 +18,16 @@ class AppMaintenanceCoordinator(
 
     fun clearWorkRecords() {
         annotationSessionRepository.clearAll()
-        pinHistoryRepository.clear()
+        pinHistoryRepository.clearUnfavorited()
         recentPinRepository.clear()
         runtimeStorageRepository.clearImageCaches()
     }
 
     suspend fun resetApplication() {
-        clearWorkRecords()
+        annotationSessionRepository.clearAll()
+        pinHistoryRepository.clear()
+        recentPinRepository.clear()
+        runtimeStorageRepository.clearImageCaches()
         settingsRepository.resetAllSettings()
         localTranslationModelResetter.clearDownloadedModels()
     }

@@ -67,16 +67,15 @@ enum class RecordsFilter(
     ALL("全部", ""),
     IMAGES("图片", ""),
     TEXT("文字", ""),
-    EDITABLE("已标注", "")
+    FAVORITES("收藏", "")
 }
 
 enum class RecordsSortOrder(
     val title: String
 ) {
     NEWEST("最新"),
-    OLDEST("最早"),
-    SOURCE("来源"),
-    EDITABLE("已标注优先")
+    FAVORITE_FIRST("收藏优先"),
+    OLDEST("最早")
 }
 
 enum class RecordDateBucket(
@@ -119,6 +118,7 @@ data class PinHistoryListItemUiModel(
     val previewText: String?,
     val dimensionLabel: String?,
     val editable: Boolean,
+    val favorite: Boolean = false,
     val rawRecord: PinHistoryRecord,
     val searchIndex: String
 )
@@ -326,6 +326,7 @@ private fun PinHistoryRecord.toListItemUiModel(): PinHistoryListItemUiModel {
         previewText = resolvedPreviewText,
         dimensionLabel = resolvedDimensionLabel,
         editable = resolvedEditable,
+        favorite = favorite,
         rawRecord = this,
         searchIndex = normalizedSearchIndex
     )
@@ -342,7 +343,7 @@ private fun PinHistoryListItemUiModel.matches(filter: RecordsFilter): Boolean {
         RecordsFilter.TEXT -> rawRecord.sourceType == PinHistorySourceType.CLIPBOARD_TEXT ||
             rawRecord.sourceType == PinHistorySourceType.OCR_TEXT
 
-        RecordsFilter.EDITABLE -> editable
+        RecordsFilter.FAVORITES -> favorite
     }
 }
 
@@ -354,9 +355,8 @@ private fun PinHistoryListItemUiModel.matchesSearch(normalizedQuery: String): Bo
 fun recordsComparator(sortOrder: RecordsSortOrder): Comparator<PinHistoryListItemUiModel> {
     return when (sortOrder) {
         RecordsSortOrder.NEWEST -> compareByDescending<PinHistoryListItemUiModel> { it.rawRecord.createdAt }
-        RecordsSortOrder.OLDEST -> compareBy<PinHistoryListItemUiModel> { it.rawRecord.createdAt }
-        RecordsSortOrder.SOURCE -> compareBy<PinHistoryListItemUiModel>({ it.sourceLabel }, { -it.rawRecord.createdAt })
-        RecordsSortOrder.EDITABLE -> compareByDescending<PinHistoryListItemUiModel> { it.editable }
+        RecordsSortOrder.FAVORITE_FIRST -> compareByDescending<PinHistoryListItemUiModel> { it.favorite }
             .thenByDescending { it.rawRecord.createdAt }
+        RecordsSortOrder.OLDEST -> compareBy<PinHistoryListItemUiModel> { it.rawRecord.createdAt }
     }
 }

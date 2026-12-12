@@ -32,7 +32,8 @@ data class PinHistoryRecord(
     val displayName: String?,
     val textPreview: String?,
     val widthPx: Int?,
-    val heightPx: Int?
+    val heightPx: Int?,
+    val favorite: Boolean = false
 )
 
 data class PinHistoryMetadata(
@@ -62,8 +63,9 @@ object PinHistoryStore {
         val existing = list(context).firstOrNull {
             it.imageUri == persistentImageUri && it.annotationSessionId == annotationSessionId
         }
+        val preservedFavorite = existing?.favorite == true
         if (existing != null) {
-            delete(context, existing.id)
+            delete(context, existing.id, force = true)
         }
         val record = PinHistoryRecord(
             id = recordId,
@@ -78,7 +80,8 @@ object PinHistoryStore {
                 ?.take(120)
                 .takeUnless { it.isNullOrBlank() },
             widthPx = metadata.widthPx?.takeIf { it > 0 },
-            heightPx = metadata.heightPx?.takeIf { it > 0 }
+            heightPx = metadata.heightPx?.takeIf { it > 0 },
+            favorite = preservedFavorite
         )
         recordFile(context, record.id).writeText(serialize(record), Charsets.UTF_8)
         return record.id
@@ -152,7 +155,7 @@ object PinHistoryStore {
                 if (isImageAvailable(context, repairedRecord.imageUri)) {
                     repairedRecord
                 } else {
-                    delete(context, repairedRecord.id)
+                    delete(context, repairedRecord.id, force = true)
                     null
                 }
             }
@@ -166,11 +169,28 @@ object PinHistoryStore {
         return runCatching { deserialize(file.readText(Charsets.UTF_8)) }.getOrNull()
     }
 
-    fun delete(context: Context, id: String) {
-        get(context, id)?.let { record ->
+    fun setFavorite(context: Context, id: String, favorite: Boolean): Boolean {
+        val existing = get(context, id) ?: return false
+        if (existing.favorite == favorite) return true
+        val updated = existing.copy(favorite = favorite)
+        recordFile(context, updated.id).writeText(serialize(updated), Charsets.UTF_8)
+        return true
+    }
+
+    fun delete(context: Context, id: String, force: Boolean = false): Boolean {
+        val record = get(context, id)
+        if (record != null && record.favorite && !force) {
+            return false
+        }
+        if (record != null) {
             deleteHistoryAssetIfOwned(context, record.imageUri)
         }
         recordFile(context, id).delete()
+        return true
+    }
+
+    fun clearUnfavorited(context: Context) {
+        list(context).filterNot { it.favorite }.forEach { delete(context, it.id, force = true) }
     }
 
     fun clear(context: Context) {
@@ -183,11 +203,12 @@ object PinHistoryStore {
     fun prune(context: Context, maxCount: Int, maxDays: Int) {
         val now = System.currentTimeMillis()
         val cutoff = now - (maxDays.coerceAtLeast(1).toLong() * 24L * 60L * 60L * 1000L)
-        val all = list(context)
-        all.filter { it.createdAt < cutoff }.forEach { delete(context, it.id) }
-        val remaining = list(context)
-        if (remaining.size > maxCount.coerceAtLeast(1)) {
-            remaining.drop(maxCount.coerceAtLeast(1)).forEach { delete(context, it.id) }
+        val nonFavorites = list(context).filterNot { it.favorite }
+        nonFavorites.filter { it.createdAt < cutoff }.forEach { delete(context, it.id, force = true) }
+        val remainingNonFavorites = list(context).filterNot { it.favorite }
+        val safeMaxCount = maxCount.coerceAtLeast(1)
+        if (remainingNonFavorites.size > safeMaxCount) {
+            remainingNonFavorites.drop(safeMaxCount).forEach { delete(context, it.id, force = true) }
         }
     }
 
@@ -292,6 +313,7 @@ object PinHistoryStore {
             put("textPreview", record.textPreview ?: "")
             put("widthPx", record.widthPx ?: 0)
             put("heightPx", record.heightPx ?: 0)
+            put("favorite", record.favorite)
         }.toString()
     }
 
@@ -306,7 +328,8 @@ object PinHistoryStore {
             displayName = json.optString("displayName").ifBlank { null },
             textPreview = json.optString("textPreview").ifBlank { null },
             widthPx = json.optInt("widthPx", 0).takeIf { it > 0 },
-            heightPx = json.optInt("heightPx", 0).takeIf { it > 0 }
+            heightPx = json.optInt("heightPx", 0).takeIf { it > 0 },
+            favorite = json.optBoolean("favorite", false)
         )
     }
 }

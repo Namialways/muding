@@ -31,6 +31,8 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -89,6 +91,7 @@ fun RecordsScreen(
     onOpenAppDetailsSettings: () -> Unit = {},
     onDismissFirstRunGuide: () -> Unit,
     onDeleteHistory: (PinHistoryRecord) -> Unit,
+    onToggleFavoriteHistory: (PinHistoryRecord) -> Unit = {},
     onRestoreHistory: (PinHistoryRecord) -> Unit,
     onEditHistory: (PinHistoryRecord) -> Unit,
     onSaveHistoryToGallery: (PinHistoryRecord) -> Unit,
@@ -243,6 +246,7 @@ fun RecordsScreen(
                                 onEnterSelectionMode(record)
                             },
                             onToggleSelect = onToggleSelectRecord,
+                            onToggleFavorite = onToggleFavoriteHistory,
                             onRestore = onRestoreHistory,
                             onEdit = onEditHistory,
                             onSaveToGallery = onSaveHistoryToGallery,
@@ -268,6 +272,7 @@ fun RecordsScreen(
                             onEnterSelectionMode(record)
                         },
                         onToggleSelect = onToggleSelectRecord,
+                        onToggleFavorite = onToggleFavoriteHistory,
                         onRestore = onRestoreHistory,
                         onEdit = onEditHistory,
                         onSaveToGallery = onSaveHistoryToGallery,
@@ -446,6 +451,7 @@ private fun RecordGridRow(
     onOpenDetail: (PinHistoryRecord) -> Unit,
     onEnterSelectionMode: (PinHistoryRecord) -> Unit,
     onToggleSelect: (PinHistoryRecord) -> Unit,
+    onToggleFavorite: (PinHistoryRecord) -> Unit,
     onRestore: (PinHistoryRecord) -> Unit,
     onEdit: (PinHistoryRecord) -> Unit,
     onSaveToGallery: (PinHistoryRecord) -> Unit,
@@ -467,6 +473,7 @@ private fun RecordGridRow(
                 onOpenDetail = { onOpenDetail(item.rawRecord) },
                 onEnterSelectionMode = { onEnterSelectionMode(item.rawRecord) },
                 onToggleSelect = { onToggleSelect(item.rawRecord) },
+                onToggleFavorite = { onToggleFavorite(item.rawRecord) },
                 onRestore = { onRestore(item.rawRecord) },
                 onEdit = { onEdit(item.rawRecord) },
                 onSaveToGallery = { onSaveToGallery(item.rawRecord) },
@@ -491,6 +498,7 @@ private fun PinRecordGridCard(
     onOpenDetail: () -> Unit,
     onEnterSelectionMode: () -> Unit,
     onToggleSelect: () -> Unit,
+    onToggleFavorite: () -> Unit,
     onRestore: () -> Unit,
     onEdit: () -> Unit,
     onSaveToGallery: () -> Unit,
@@ -647,21 +655,52 @@ private fun PinRecordGridCard(
                         overflow = TextOverflow.Ellipsis
                     )
                     if (!selectionMode) {
-                        Surface(
-                            modifier = Modifier
-                                .size(30.dp)
-                                .clip(CircleShape)
-                                .clickable(onClick = onRestore),
-                            shape = CircleShape,
-                            color = tokens.palette.surfaceAccent
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Default.PushPin,
-                                    contentDescription = "恢复贴图",
-                                    tint = tokens.palette.accent,
-                                    modifier = Modifier.size(16.dp)
-                                )
+                            val favoriteGold = Color(0xFFE6A23C)
+                            Surface(
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .clip(CircleShape)
+                                    .clickable(onClick = onToggleFavorite),
+                                shape = CircleShape,
+                                color = if (item.favorite) {
+                                    favoriteGold.copy(alpha = 0.16f)
+                                } else {
+                                    tokens.palette.surfaceMuted
+                                }
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = if (item.favorite) {
+                                            Icons.Default.Star
+                                        } else {
+                                            Icons.Default.StarBorder
+                                        },
+                                        contentDescription = if (item.favorite) "取消收藏" else "收藏贴图",
+                                        tint = if (item.favorite) favoriteGold else tokens.palette.body,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                            Surface(
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .clip(CircleShape)
+                                    .clickable(onClick = onRestore),
+                                shape = CircleShape,
+                                color = tokens.palette.surfaceAccent
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Default.PushPin,
+                                        contentDescription = "恢复贴图",
+                                        tint = tokens.palette.accent,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
                             }
                         }
                     }

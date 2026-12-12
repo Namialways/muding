@@ -79,7 +79,7 @@ class MainUiModelsTest {
     @Test
     fun recordsSortButtonLabel_returnsFixedSortLabel() {
         assertEquals("排序", recordsSortButtonLabel(RecordsSortOrder.NEWEST))
-        assertEquals("排序", recordsSortButtonLabel(RecordsSortOrder.SOURCE))
+        assertEquals("排序", recordsSortButtonLabel(RecordsSortOrder.FAVORITE_FIRST))
     }
 
     @Test
@@ -152,5 +152,53 @@ class MainUiModelsTest {
         assertEquals(listOf("1"), sections[0].items.map { it.id })
         assertEquals(listOf("2"), sections[1].items.map { it.id })
         assertEquals(listOf("3"), sections[2].items.map { it.id })
+    }
+
+    @Test
+    fun favoriteFilterAndFavoriteFirstSort_workAsExpected() {
+        val records = listOf(
+            PinHistoryRecord(
+                id = "old_fav",
+                imageUri = "file:///1.png",
+                annotationSessionId = null,
+                createdAt = 100L,
+                sourceType = PinHistorySourceType.SCREENSHOT,
+                displayName = null,
+                textPreview = null,
+                widthPx = null,
+                heightPx = null,
+                favorite = true
+            ),
+            PinHistoryRecord(
+                id = "new_normal",
+                imageUri = "file:///2.png",
+                annotationSessionId = null,
+                createdAt = 300L,
+                sourceType = PinHistorySourceType.SCREENSHOT,
+                displayName = null,
+                textPreview = null,
+                widthPx = null,
+                heightPx = null,
+                favorite = false
+            ),
+            PinHistoryRecord(
+                id = "mid_fav",
+                imageUri = "file:///3.png",
+                annotationSessionId = null,
+                createdAt = 200L,
+                sourceType = PinHistorySourceType.SCREENSHOT,
+                displayName = null,
+                textPreview = null,
+                widthPx = null,
+                heightPx = null,
+                favorite = true
+            )
+        )
+
+        val favOnly = buildRecordsComputedState(records, RecordsFilter.FAVORITES, RecordsSortOrder.NEWEST, "")
+        assertEquals(listOf("mid_fav", "old_fav"), favOnly.filteredRecords.map { it.id })
+
+        val favFirst = buildRecordsComputedState(records, RecordsFilter.ALL, RecordsSortOrder.FAVORITE_FIRST, "")
+        assertEquals(listOf("mid_fav", "old_fav", "new_normal"), favFirst.filteredRecords.map { it.id })
     }
 }

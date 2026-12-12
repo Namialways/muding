@@ -252,6 +252,9 @@ class MainActivity : ComponentActivity() {
                             pinHistoryRepository.delete(record.id)
                         }
                     },
+                    onToggleFavoriteHistory = { record ->
+                        pinHistoryRepository.setFavorite(record.id, !record.favorite)
+                    },
                     onRestoreHistory = { record ->
                         lifecycleScope.launch {
                             val request = pinCreationCoordinator.createRequest(
