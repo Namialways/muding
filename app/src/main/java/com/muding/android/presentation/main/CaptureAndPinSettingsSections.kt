@@ -65,6 +65,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.muding.android.domain.usecase.AccessibilityScreenshotStatus
 import com.muding.android.domain.usecase.CaptureResultAction
 import com.muding.android.domain.usecase.FloatingBallAppearanceMode
 import com.muding.android.domain.usecase.FloatingBallClickAction
@@ -73,6 +74,7 @@ import com.muding.android.domain.usecase.PinScaleMode
 import com.muding.android.feature.update.GitHubReleaseAsset
 import com.muding.android.presentation.theme.floatingBallThemeColors
 import com.muding.android.presentation.translation.TranslationSettingsPage
+import com.muding.android.service.ShizukuStatus
 import kotlin.math.roundToInt
 
 
@@ -81,7 +83,8 @@ import kotlin.math.roundToInt
 internal fun CaptureAndFloatingSettingsSection(
     modifier: Modifier = Modifier,
     accessibilityScreenshotSupported: Boolean = false,
-    accessibilityScreenshotEnabled: Boolean = false,
+    accessibilityScreenshotStatus: AccessibilityScreenshotStatus = AccessibilityScreenshotStatus.DISABLED,
+    shizukuStatus: ShizukuStatus = ShizukuStatus.NOT_RUNNING,
     selectedAction: CaptureResultAction,
     selectedFloatingBallClickAction: FloatingBallClickAction,
     floatingBallSizeDp: Int,
@@ -93,6 +96,7 @@ internal fun CaptureAndFloatingSettingsSection(
     onFloatingBallClickActionChanged: (FloatingBallClickAction) -> Unit,
     onOpenAccessibilitySettings: () -> Unit = {},
     onOpenAppDetailsSettings: () -> Unit = {},
+    onRequestShizukuPermission: () -> Unit = {},
     onFloatingBallSizeChanged: (Int) -> Unit,
     onFloatingBallOpacityChanged: (Float) -> Unit,
     onFloatingBallThemeChanged: (FloatingBallTheme) -> Unit,
@@ -104,6 +108,7 @@ internal fun CaptureAndFloatingSettingsSection(
     var captureActionSheetVisible by remember { mutableStateOf(false) }
     var floatingBallClickActionSheetVisible by remember { mutableStateOf(false) }
     var accessibilityGuideVisible by remember { mutableStateOf(false) }
+    var shizukuGuideVisible by remember { mutableStateOf(false) }
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
@@ -120,11 +125,35 @@ internal fun CaptureAndFloatingSettingsSection(
                 border = BorderStroke(1.dp, tokens.palette.outline)
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
+                    SettingsInlineActionRow(
+                        title = "Shizuku 极速截屏",
+                        subtitle = "无需无障碍，清理后台不掉线（优先使用）",
+                        value = when (shizukuStatus) {
+                            ShizukuStatus.GRANTED -> "已授权"
+                            ShizukuStatus.NEED_PERMISSION -> "去授权"
+                            ShizukuStatus.NOT_RUNNING -> "未运行"
+                        },
+                        onClick = {
+                            if (shizukuStatus == ShizukuStatus.NEED_PERMISSION) {
+                                onRequestShizukuPermission()
+                            } else {
+                                shizukuGuideVisible = true
+                            }
+                        }
+                    )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        color = tokens.palette.outline.copy(alpha = 0.55f)
+                    )
                     if (accessibilityScreenshotSupported) {
                         SettingsInlineActionRow(
                             title = "免授权极速截屏",
                             subtitle = "通过无障碍截屏，告别每次录屏授权",
-                            value = if (accessibilityScreenshotEnabled) "已开启" else "未开启",
+                            value = when (accessibilityScreenshotStatus) {
+                                AccessibilityScreenshotStatus.RUNNING -> "已开启"
+                                AccessibilityScreenshotStatus.KILLED_BY_SYSTEM -> "已掉线"
+                                AccessibilityScreenshotStatus.DISABLED -> "未开启"
+                            },
                             onClick = { accessibilityGuideVisible = true }
                         )
                         HorizontalDivider(
@@ -338,7 +367,7 @@ internal fun CaptureAndFloatingSettingsSection(
 
     if (accessibilityGuideVisible) {
         AccessibilityScreenshotGuideDialog(
-            enabled = accessibilityScreenshotEnabled,
+            status = accessibilityScreenshotStatus,
             onDismiss = { accessibilityGuideVisible = false },
             onOpenAccessibilitySettings = {
                 accessibilityGuideVisible = false
@@ -347,6 +376,17 @@ internal fun CaptureAndFloatingSettingsSection(
             onOpenAppDetailsSettings = {
                 accessibilityGuideVisible = false
                 onOpenAppDetailsSettings()
+            }
+        )
+    }
+
+    if (shizukuGuideVisible) {
+        ShizukuScreenshotGuideDialog(
+            status = shizukuStatus,
+            onDismiss = { shizukuGuideVisible = false },
+            onRequestPermission = {
+                shizukuGuideVisible = false
+                onRequestShizukuPermission()
             }
         )
     }

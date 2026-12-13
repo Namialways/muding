@@ -54,6 +54,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.unit.dp
 import com.muding.android.data.settings.OnboardingGuideProgress
+import com.muding.android.domain.usecase.AccessibilityScreenshotStatus
 import com.muding.android.domain.usecase.CaptureResultAction
 import com.muding.android.domain.usecase.FloatingBallAppearanceMode
 import com.muding.android.domain.usecase.FloatingBallClickAction
@@ -65,6 +66,7 @@ import com.muding.android.feature.update.AppUpdateDownloadProgress
 import com.muding.android.feature.update.AppUpdateDownloadResult
 import com.muding.android.feature.update.AppUpdateResult
 import com.muding.android.feature.update.GitHubReleaseAsset
+import com.muding.android.service.ShizukuStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -78,7 +80,10 @@ fun MainScreen(
     hasNotificationPermission: Boolean,
     floatingBallRunning: Boolean,
     accessibilityScreenshotSupported: Boolean = false,
-    accessibilityScreenshotEnabled: Boolean = false,
+    accessibilityScreenshotStatus: AccessibilityScreenshotStatus = AccessibilityScreenshotStatus.DISABLED,
+    shizukuStatus: ShizukuStatus = ShizukuStatus.NOT_RUNNING,
+    projectMediaAppOpsAllowed: Boolean = false,
+    accessibilityPromptDismissed: Boolean = false,
     recordsRefreshTick: Int,
     initialAction: CaptureResultAction,
     initialFloatingBallClickAction: FloatingBallClickAction,
@@ -138,7 +143,9 @@ fun MainScreen(
     onRequestNotificationPermission: () -> Unit,
     onSetFloatingBallEnabled: (Boolean) -> Unit,
     onOpenAccessibilitySettings: () -> Unit = {},
-    onOpenAppDetailsSettings: () -> Unit = {}
+    onOpenAppDetailsSettings: () -> Unit = {},
+    onRequestShizukuPermission: () -> Unit = {},
+    onDismissAccessibilityPrompt: () -> Unit = {}
 ) {
     var currentDestination by remember { mutableStateOf(MainDestination.RECORDS) }
     var currentSettingsSection by remember { mutableStateOf<SettingsSection?>(null) }
@@ -294,10 +301,6 @@ fun MainScreen(
 
     LaunchedEffect(Unit) {
         if (isPreview) return@LaunchedEffect
-        val nowMs = System.currentTimeMillis()
-        if (!shouldRunAutoUpdateCheck(lastCheckAtMs = lastAutoUpdateCheckAtMs, nowMs = nowMs)) {
-            return@LaunchedEffect
-        }
         val result = onCheckForUpdates()
         if (shouldRecordAutoUpdateCheck(result)) {
             val recordedAtMs = System.currentTimeMillis()
@@ -566,7 +569,8 @@ fun MainScreen(
                 selectedSection = currentSettingsSection,
                 permissionGranted = permissionGranted,
                 accessibilityScreenshotSupported = accessibilityScreenshotSupported,
-                accessibilityScreenshotEnabled = accessibilityScreenshotEnabled,
+                accessibilityScreenshotStatus = accessibilityScreenshotStatus,
+                shizukuStatus = shizukuStatus,
                 selectedAction = selectedAction,
                 selectedFloatingBallClickAction = selectedFloatingBallClickAction,
                 selectedScaleMode = selectedScaleMode,
@@ -597,6 +601,7 @@ fun MainScreen(
                 },
                 onOpenAccessibilitySettings = onOpenAccessibilitySettings,
                 onOpenAppDetailsSettings = onOpenAppDetailsSettings,
+                onRequestShizukuPermission = onRequestShizukuPermission,
                 onScaleModeChanged = {
                     selectedScaleMode = it
                     onScaleModeChanged(it)
@@ -678,7 +683,10 @@ fun MainScreen(
                 notificationPermissionGranted = hasNotificationPermission,
                 floatingBallRunning = floatingBallRunning,
                 accessibilityScreenshotSupported = accessibilityScreenshotSupported,
-                accessibilityScreenshotEnabled = accessibilityScreenshotEnabled,
+                accessibilityScreenshotStatus = accessibilityScreenshotStatus,
+                shizukuStatus = shizukuStatus,
+                projectMediaAppOpsAllowed = projectMediaAppOpsAllowed,
+                accessibilityPromptDismissed = accessibilityPromptDismissed,
                 showFirstRunGuide = onboardingGuideState.shouldShowHomeGuide(
                     isOnHomeDestination = currentDestination == MainDestination.RECORDS
                 ),
@@ -690,6 +698,7 @@ fun MainScreen(
                 onSetFloatingBallEnabled = onSetFloatingBallEnabled,
                 onOpenAccessibilitySettings = onOpenAccessibilitySettings,
                 onOpenAppDetailsSettings = onOpenAppDetailsSettings,
+                onDismissAccessibilityPrompt = onDismissAccessibilityPrompt,
                 onDismissFirstRunGuide = {
                     onboardingGuideState = onboardingGuideState.markHomeGuideSeen()
                     onHomeOnboardingGuideSeen()
@@ -898,7 +907,7 @@ private fun StartupUpdateDialog(
                     modifier = Modifier.align(Alignment.Start)
                 ) {
                     Text(
-                        text = "忽略此版本",
+                        text = "跳过此版本",
                         style = MaterialTheme.typography.labelMedium,
                         color = tokens.palette.body
                     )

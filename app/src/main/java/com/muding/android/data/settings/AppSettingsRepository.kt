@@ -105,6 +105,8 @@ interface AppSettingsRepository {
     fun setLastAutoUpdateCheckAtMs(timestampMs: Long) = Unit
     fun getIgnoredUpdateVersionTag(): String? = null
     fun setIgnoredUpdateVersionTag(versionTag: String?) = Unit
+    fun isAccessibilityPromptDismissed(): Boolean = false
+    fun setAccessibilityPromptDismissed(dismissed: Boolean) = Unit
 
     fun resetAllSettings()
 }

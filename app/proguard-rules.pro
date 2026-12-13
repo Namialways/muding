@@ -8,3 +8,8 @@
 # Keep Compose
 -keep class androidx.compose.** { *; }
 -keep class kotlin.Metadata { *; }
+
+# Keep Shizuku UserService and AIDL interface for cross-process instantiation
+-keep class com.muding.android.service.ShizukuCaptureUserService { *; }
+-keep interface com.muding.android.service.IShizukuCaptureService { *; }
+-keep class com.muding.android.service.IShizukuCaptureService$** { *; }

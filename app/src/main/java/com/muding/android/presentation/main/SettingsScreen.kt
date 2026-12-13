@@ -60,6 +60,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.muding.android.domain.usecase.AccessibilityScreenshotStatus
 import com.muding.android.domain.usecase.CaptureResultAction
 import com.muding.android.domain.usecase.FloatingBallAppearanceMode
 import com.muding.android.domain.usecase.FloatingBallClickAction
@@ -68,6 +69,7 @@ import com.muding.android.domain.usecase.PinScaleMode
 import com.muding.android.feature.update.GitHubReleaseAsset
 import com.muding.android.presentation.theme.floatingBallThemeColors
 import com.muding.android.presentation.translation.TranslationSettingsPage
+import com.muding.android.service.ShizukuStatus
 import kotlin.math.roundToInt
 
 @Composable
@@ -76,7 +78,8 @@ fun SettingsScreen(
     selectedSection: SettingsSection?,
     permissionGranted: Boolean,
     accessibilityScreenshotSupported: Boolean = false,
-    accessibilityScreenshotEnabled: Boolean = false,
+    accessibilityScreenshotStatus: AccessibilityScreenshotStatus = AccessibilityScreenshotStatus.DISABLED,
+    shizukuStatus: ShizukuStatus = ShizukuStatus.NOT_RUNNING,
     selectedAction: CaptureResultAction,
     selectedFloatingBallClickAction: FloatingBallClickAction,
     selectedScaleMode: PinScaleMode,
@@ -101,6 +104,7 @@ fun SettingsScreen(
     onFloatingBallClickActionChanged: (FloatingBallClickAction) -> Unit,
     onOpenAccessibilitySettings: () -> Unit = {},
     onOpenAppDetailsSettings: () -> Unit = {},
+    onRequestShizukuPermission: () -> Unit = {},
     onScaleModeChanged: (PinScaleMode) -> Unit,
     onDefaultPinShadowChanged: (Boolean) -> Unit,
     onDefaultPinCornerRadiusChanged: (Float) -> Unit,
@@ -134,7 +138,8 @@ fun SettingsScreen(
         SettingsSection.CAPTURE_AND_FLOATING -> CaptureAndFloatingSettingsSection(
             modifier = modifier,
             accessibilityScreenshotSupported = accessibilityScreenshotSupported,
-            accessibilityScreenshotEnabled = accessibilityScreenshotEnabled,
+            accessibilityScreenshotStatus = accessibilityScreenshotStatus,
+            shizukuStatus = shizukuStatus,
             selectedAction = selectedAction,
             selectedFloatingBallClickAction = selectedFloatingBallClickAction,
             floatingBallSizeDp = floatingBallSizeDp,
@@ -146,6 +151,7 @@ fun SettingsScreen(
             onFloatingBallClickActionChanged = onFloatingBallClickActionChanged,
             onOpenAccessibilitySettings = onOpenAccessibilitySettings,
             onOpenAppDetailsSettings = onOpenAppDetailsSettings,
+            onRequestShizukuPermission = onRequestShizukuPermission,
             onFloatingBallSizeChanged = onFloatingBallSizeChanged,
             onFloatingBallOpacityChanged = onFloatingBallOpacityChanged,
             onFloatingBallThemeChanged = onFloatingBallThemeChanged,

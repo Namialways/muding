@@ -13,6 +13,7 @@ import com.muding.android.feature.translation.TranslationCredentialStore
 
 class SharedPreferencesAppSettingsRepository(context: Context) : AppSettingsRepository {
 
+    private val appContext = context.applicationContext
     private val settings = CaptureFlowSettings(context)
     private val credentialStore = TranslationCredentialStore(
         AndroidKeystoreSecretStore(context.applicationContext)
@@ -241,8 +242,21 @@ class SharedPreferencesAppSettingsRepository(context: Context) : AppSettingsRepo
         settings.setIgnoredUpdateVersionTag(versionTag)
     }
 
+    override fun isAccessibilityPromptDismissed(): Boolean {
+        return appContext.getSharedPreferences("muding_settings", Context.MODE_PRIVATE)
+            .getBoolean("accessibility_prompt_dismissed", false)
+    }
+
+    override fun setAccessibilityPromptDismissed(dismissed: Boolean) {
+        appContext.getSharedPreferences("muding_settings", Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean("accessibility_prompt_dismissed", dismissed)
+            .apply()
+    }
+
     override fun resetAllSettings() {
         credentialStore.clearAllCredentials()
         settings.clearAll()
+        setAccessibilityPromptDismissed(false)
     }
 }

@@ -49,10 +49,10 @@ class MudingQuickCaptureTileService : TileService() {
     private fun refreshTileState() {
         val tile = qsTile ?: return
         tile.state = Tile.STATE_INACTIVE
-        tile.subtitle = if (MudingAccessibilityService.isRunning) {
-            "免授权截屏"
-        } else {
-            "截屏贴图"
+        tile.subtitle = when {
+            ShizukuScreenshotController.isReady() -> "Shizuku 截屏"
+            MudingAccessibilityService.isRunning -> "免授权截屏"
+            else -> "截屏贴图"
         }
         tile.updateTile()
     }

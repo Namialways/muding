@@ -152,6 +152,7 @@ class FloatingBallService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         if (settingsRepository.isFloatingBallEnabled()) {
             showFloatingBall()
         }
+        ShizukuScreenshotController.ensureListenersRegistered()
         activeInstance = this
         _isRunningFlow.value = floatingView != null
         DiagnosticEventLogger.record(DIAG_TAG, "onCreate: floatingViewAttached=${floatingView != null}")
@@ -394,13 +395,58 @@ class FloatingBallService : Service(), LifecycleOwner, SavedStateRegistryOwner {
         setFloatingMenuExpanded(false)
         val engine = CaptureEngineSelector.resolve(
             sdkInt = Build.VERSION.SDK_INT,
-            accessibilityServiceRunning = MudingAccessibilityService.isRunning
+            accessibilityServiceRunning = MudingAccessibilityService.isRunning,
+            shizukuReady = ShizukuScreenshotController.isReady()
         )
-        if (engine == CaptureEngine.ACCESSIBILITY) {
-            handleAccessibilityScreenshot()
+        when (engine) {
+            CaptureEngine.SHIZUKU -> handleShizukuScreenshot()
+            CaptureEngine.ACCESSIBILITY -> handleAccessibilityScreenshot()
+            CaptureEngine.MEDIA_PROJECTION -> handleMediaProjectionScreenshot()
+        }
+    }
+
+    private fun handleShizukuScreenshot() {
+        val decision = captureLaunchController.requestCapture(hasActiveProjection = true)
+        if (decision is FloatingBallCaptureLaunchController.Decision.Ignore) {
+            DiagnosticEventLogger.record(
+                DIAG_TAG,
+                "handleShizukuScreenshot IGNORED (pendingLaunch=true, mode=$pendingCaptureMode)"
+            )
             return
         }
-        handleMediaProjectionScreenshot()
+        DiagnosticEventLogger.record(
+            DIAG_TAG,
+            "starting shizuku capture (mode=$pendingCaptureMode)"
+        )
+        floatingView?.visibility = View.GONE
+        lifecycleScope.launch {
+            kotlinx.coroutines.delay(ACCESSIBILITY_HIDE_BALL_DELAY_MS)
+            when (val result = ShizukuScreenshotController.captureScreen(this@FloatingBallService)) {
+                is ShizukuCaptureResult.Success -> {
+                    DiagnosticEventLogger.record(
+                        DIAG_TAG,
+                        "shizuku capture succeeded (${result.bitmap.width}x${result.bitmap.height})"
+                    )
+                    showCropOverlay(result.bitmap)
+                    captureLaunchController.onCaptureUiShown()
+                }
+
+                ShizukuCaptureResult.Unavailable,
+                is ShizukuCaptureResult.Failed -> {
+                    val reason = (result as? ShizukuCaptureResult.Failed)?.message ?: "shizuku unavailable"
+                    DiagnosticEventLogger.record(
+                        DIAG_TAG,
+                        "shizuku capture fallback: $reason"
+                    )
+                    captureLaunchController.onCaptureFailed()
+                    if (MudingAccessibilityService.isRunning) {
+                        handleAccessibilityScreenshot()
+                    } else {
+                        handleMediaProjectionScreenshot()
+                    }
+                }
+            }
+        }
     }
 
     private fun handleAccessibilityScreenshot() {
@@ -1418,6 +1464,7 @@ class FloatingBallService : Service(), LifecycleOwner, SavedStateRegistryOwner {
                 "ballVisibility=${service.floatingView?.visibility}, " +
                 "menuExpanded=${service.floatingMenuExpanded.value}, " +
                 "hasProjection=${service.screenshotManager.hasActiveProjection()}, " +
+                "shizukuReady=${ShizukuScreenshotController.isReady()}, " +
                 "accessibilityCaptureReady=${MudingAccessibilityService.isRunning}, " +
                 "fgActive=${service.projectionForegroundActive}, " +
                 "pendingLaunch=${service.captureLaunchController.hasPendingLaunch()}"

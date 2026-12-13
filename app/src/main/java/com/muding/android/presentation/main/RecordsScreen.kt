@@ -67,8 +67,10 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import coil.size.Precision
+import com.muding.android.domain.usecase.AccessibilityScreenshotStatus
 import com.muding.android.domain.usecase.PinHistoryRecord
 import com.muding.android.domain.usecase.PinHistorySourceType
+import com.muding.android.service.ShizukuStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -79,7 +81,10 @@ fun RecordsScreen(
     notificationPermissionGranted: Boolean,
     floatingBallRunning: Boolean,
     accessibilityScreenshotSupported: Boolean = false,
-    accessibilityScreenshotEnabled: Boolean = false,
+    accessibilityScreenshotStatus: AccessibilityScreenshotStatus = AccessibilityScreenshotStatus.DISABLED,
+    shizukuStatus: ShizukuStatus = ShizukuStatus.NOT_RUNNING,
+    projectMediaAppOpsAllowed: Boolean = false,
+    accessibilityPromptDismissed: Boolean = false,
     showFirstRunGuide: Boolean,
     searchQuery: String,
     snapshot: MainScreenSnapshot,
@@ -89,6 +94,7 @@ fun RecordsScreen(
     onSetFloatingBallEnabled: (Boolean) -> Unit,
     onOpenAccessibilitySettings: () -> Unit = {},
     onOpenAppDetailsSettings: () -> Unit = {},
+    onDismissAccessibilityPrompt: () -> Unit = {},
     onDismissFirstRunGuide: () -> Unit,
     onDeleteHistory: (PinHistoryRecord) -> Unit,
     onToggleFavoriteHistory: (PinHistoryRecord) -> Unit = {},
@@ -167,12 +173,16 @@ fun RecordsScreen(
                         notificationPermissionGranted = notificationPermissionGranted,
                         floatingBallRunning = floatingBallRunning,
                         accessibilityScreenshotSupported = accessibilityScreenshotSupported,
-                        accessibilityScreenshotEnabled = accessibilityScreenshotEnabled,
+                        accessibilityScreenshotStatus = accessibilityScreenshotStatus,
+                        shizukuStatus = shizukuStatus,
+                        projectMediaAppOpsAllowed = projectMediaAppOpsAllowed,
+                        accessibilityPromptDismissed = accessibilityPromptDismissed,
                         onRequestPermission = onRequestPermission,
                         onRequestNotificationPermission = onRequestNotificationPermission,
                         onSetFloatingBallEnabled = onSetFloatingBallEnabled,
                         onOpenAccessibilitySettings = onOpenAccessibilitySettings,
-                        onOpenAppDetailsSettings = onOpenAppDetailsSettings
+                        onOpenAppDetailsSettings = onOpenAppDetailsSettings,
+                        onDismissAccessibilityPrompt = onDismissAccessibilityPrompt
                     )
                 }
 

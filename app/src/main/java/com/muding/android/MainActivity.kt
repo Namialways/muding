@@ -27,6 +27,7 @@ import com.muding.android.data.repository.RuntimeStorageRepository
 import com.muding.android.data.settings.AppSettingsRepository
 import com.muding.android.data.settings.FloatingBallSettings
 import com.muding.android.data.settings.OnboardingGuideProgress
+import com.muding.android.domain.usecase.AccessibilityScreenshotStatus
 import com.muding.android.domain.usecase.AppMaintenanceCoordinator
 import com.muding.android.domain.usecase.DiagnosticLogExporter
 import com.muding.android.domain.usecase.FloatingBallAppearanceMode
@@ -51,6 +52,7 @@ import com.muding.android.presentation.source.FloatingBallImagePickerActivity
 import com.muding.android.presentation.theme.MudingTheme
 import com.muding.android.service.FloatingBallService
 import com.muding.android.service.MudingAccessibilityService
+import com.muding.android.service.ShizukuScreenshotController
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -85,7 +87,9 @@ class MainActivity : ComponentActivity() {
 
     private var hasOverlayPermission by mutableStateOf(false)
     private var hasNotificationPermission by mutableStateOf(true)
-    private var hasAccessibilityScreenshotPermission by mutableStateOf(false)
+    private var accessibilityScreenshotStatus by mutableStateOf(AccessibilityScreenshotStatus.DISABLED)
+    private var projectMediaAppOpsAllowed by mutableStateOf(false)
+    private var accessibilityPromptDismissed by mutableStateOf(false)
     private var hasRequestedNotificationPermission = false
     private var recordsRefreshTick by mutableIntStateOf(0)
     private var recognizingHistoryText by mutableStateOf(false)
@@ -146,18 +150,29 @@ class MainActivity : ComponentActivity() {
         floatingBallSettings = settingsRepository.getFloatingBallSettings()
         onboardingGuideProgress = settingsRepository.getOnboardingGuideProgress()
         val pinHistorySettings = settingsRepository.getPinHistorySettings()
+        accessibilityPromptDismissed = settingsRepository.isAccessibilityPromptDismissed()
+        ShizukuScreenshotController.ensureListenersRegistered()
         syncPermissionStates()
 
         setContent {
             val floatingBallRunning by FloatingBallService.isRunningFlow.collectAsState()
             val accessibilityServiceRunning by MudingAccessibilityService.isRunningFlow.collectAsState()
+            val shizukuStatus by ShizukuScreenshotController.statusFlow.collectAsState()
+            val effectiveAccessibilityStatus = if (accessibilityServiceRunning) {
+                AccessibilityScreenshotStatus.RUNNING
+            } else {
+                accessibilityScreenshotStatus
+            }
             MudingTheme {
                 MainScreen(
                     hasOverlayPermission = hasOverlayPermission,
                     hasNotificationPermission = hasNotificationPermission,
                     floatingBallRunning = floatingBallRunning,
                     accessibilityScreenshotSupported = permissionHandler.supportsAccessibilityScreenshot(),
-                    accessibilityScreenshotEnabled = accessibilityServiceRunning || hasAccessibilityScreenshotPermission,
+                    accessibilityScreenshotStatus = effectiveAccessibilityStatus,
+                    shizukuStatus = shizukuStatus,
+                    projectMediaAppOpsAllowed = projectMediaAppOpsAllowed,
+                    accessibilityPromptDismissed = accessibilityPromptDismissed,
                     recordsRefreshTick = recordsRefreshTick,
                     initialAction = settingsRepository.getCaptureResultAction(),
                     initialFloatingBallClickAction = settingsRepository.getFloatingBallClickAction(),
@@ -363,6 +378,13 @@ class MainActivity : ComponentActivity() {
                     },
                     onOpenAppDetailsSettings = {
                         openAppDetailsSettings()
+                    },
+                    onRequestShizukuPermission = {
+                        requestShizukuPermission()
+                    },
+                    onDismissAccessibilityPrompt = {
+                        accessibilityPromptDismissed = true
+                        settingsRepository.setAccessibilityPromptDismissed(true)
                     }
                 )
             }
@@ -382,7 +404,16 @@ class MainActivity : ComponentActivity() {
     private fun syncPermissionStates() {
         hasOverlayPermission = permissionHandler.hasOverlayPermission()
         hasNotificationPermission = permissionHandler.hasNotificationPermission()
-        hasAccessibilityScreenshotPermission = permissionHandler.isAccessibilityScreenshotEnabled()
+        accessibilityScreenshotStatus = permissionHandler.getAccessibilityScreenshotStatus()
+        projectMediaAppOpsAllowed = permissionHandler.hasProjectMediaAppOpsAllowed()
+        ShizukuScreenshotController.refreshStatus()
+    }
+
+    private fun requestShizukuPermission() {
+        val requested = ShizukuScreenshotController.requestPermission()
+        if (!requested) {
+            Toast.makeText(this, "请先安装并启动 Shizuku 服务", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun openAccessibilitySettings() {
